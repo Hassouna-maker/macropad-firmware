@@ -46,7 +46,8 @@ jobs:
               i+=1
           agg=collections.Counter()
           for k,v in tot.items(): agg[k.split(' ')[0]]+=v
-          for k,v in agg.most_common(25): print(v,k)
+          for k,v in agg.most_common(400):
+              if not re.search(r'btdm|libphy|libcoexist|libpp|libnet80211|libwpa|libbootloader', k): print(v,k)
           PY
       - name: Compile the stick (ESP32-C6)
         run: arduino-cli compile --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc" --output-dir out/c6 joystick_c6
