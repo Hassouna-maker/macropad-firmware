@@ -326,8 +326,13 @@ struct TextLine;
 #include "WledUndef.h"
 #include "WledNames.h"
 
+#ifndef USE_OLED
 #define USE_OLED 1
-#define OLED_HW_I2C 1      // 1 = hardware I2C (recommended), 0 = software I2C (old behaviour)
+#endif
+#ifndef OLED_HW_I2C
+#define OLED_HW_I2C 1
+#endif
+//     // 1 = hardware I2C (recommended), 0 = software I2C (old behaviour)
 #if USE_OLED
   #include <U8g2lib.h>
   #include <Wire.h>
