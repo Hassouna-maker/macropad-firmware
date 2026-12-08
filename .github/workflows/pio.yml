@@ -18,7 +18,7 @@ jobs:
           sed -i "s|^platform = .*|platform = https://github.com/pioarduino/platform-espressif32.git#$TAG|" esp32_pio/platformio.ini
           mkdir -p esp32_pio/src
           cp macropad_s3/*.h esp32_pio/src/
-          cp macropad_s3/macropad_s3.ino esp32_pio/src/macropad_esp32.ino
+          (echo "#include <Arduino.h>"; cat macropad_s3/macropad_s3.ino) > esp32_pio/src/main.cpp
           cd esp32_pio && pio run > ../pio.log 2>&1 || (grep -n -m12 -B2 -A4 "error:" ../pio.log; exit 1)
           grep -E "RAM:|Flash:|SUCCESS" ../pio.log
       - if: always()
