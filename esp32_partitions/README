@@ -1,0 +1,1 @@
+The original-ESP32 build is still too big for that chip's IRAM with the stock Arduino libraries (about 2 KB over on core 3.2.1, 4.4 KB on 3.3.13). It is allowed to fail in CI.
