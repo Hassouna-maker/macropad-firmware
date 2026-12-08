@@ -322,7 +322,6 @@ struct TextLine;
 #include <FFat.h>
 #include "WledCore.h"      // WLED effects (EUPL-1.2, see LICENSE): strip + matrix effects copied from WLED v16.0.1
 #include "WledFx1D.h"
-#include "WledFx2D.h"
 #include "WledUndef.h"
 #include "WledNames.h"
 
@@ -348,29 +347,22 @@ struct TextLine;
 #if PAD_CLASSIC
 constexpr uint8_t  PIN_MODE_BTN  = 2;    // setup button: to GND, internal pull-up
 constexpr uint8_t  PIN_STRIP     = 18;   // WS2812B strip 1 data (the one facing up)
-constexpr uint8_t  PIN_MATRIX    = 23;   // WS2812B matrix data
 constexpr uint8_t  PIN_STRIP2    = 19;   // WS2812B strip 2 data (surface light / backlight); off when its LED count is 0
 constexpr int8_t   PIN_STRIP_PWR = -1;   // no LED power switches on this board
-constexpr int8_t   PIN_MAT_PWR   = -1;
 constexpr int      PIN_OLED_SDA  = 21;
 constexpr int      PIN_OLED_SCL  = 22;
 constexpr uint8_t  WAKE_MAXP     = 33;   // buttons on GPIO 0-33 can wake the board (34-39 have no pull-up)
 #else
 constexpr uint8_t  PIN_MODE_BTN  = 21;   // to GND, internal pull-up
 constexpr uint8_t  PIN_STRIP     = 38;   // WS2812B strip data
-constexpr uint8_t  PIN_MATRIX    = 47;   // WS2812B matrix data
 constexpr uint8_t  PIN_STRIP2    = 16;   // WS2812B second strip data (surface light / backlight); off when its LED count is 0
 constexpr int8_t   PIN_STRIP_PWR = 12;   // strip power switch (2N2222A base), HIGH = strip on. -1 = none
-constexpr int8_t   PIN_MAT_PWR   = 13;   // matrix power switch (MOSFET gate), HIGH = matrix on. -1 = none
                                          // these pins are blocked in the web UI
 constexpr int      PIN_OLED_SDA  = 41;
 constexpr int      PIN_OLED_SCL  = 42;
 constexpr uint8_t  WAKE_MAXP     = 21;   // buttons on RTC GPIO 0-21 can wake the S3 from deep sleep
 #endif
 constexpr uint16_t MAX_STRIP     = 256;
-constexpr uint8_t  MAX_W         = 16;
-constexpr uint8_t  MAX_H         = 16;
-constexpr uint16_t MAX_MAT       = MAX_W * MAX_H;
 constexpr const char* AP_SSID    = "MacroPad-Setup";
 constexpr const char* AP_PASS    = "macropad123";   // min 8 chars
 constexpr uint8_t  MAX_COMPONENTS = 24;
@@ -386,12 +378,11 @@ constexpr uint32_t WARN_MS        = 10000;                // OLED countdown befo
 
 // If FastLED gives a "pin invalid" / PARLIO error, change only these two lines (see notes in chat).
 #define ADD_STRIP()   FastLED.addLeds<WS2812B, PIN_STRIP, GRB>(sOut, sCfg.count)
-#define ADD_MATRIX()  FastLED.addLeds<WS2812B, PIN_MATRIX, GRB>(mOut, mCfg.w * mCfg.h)
 #define ADD_STRIP2()  FastLED.addLeds<WS2812B, PIN_STRIP2, GRB>(s2Out, sCfg.count2)
 
 // Pins the web UI may assign. Excluded: 0,3,45,46 (strapping), 19,20 (USB), 26-32 (flash/PSRAM),
 // 33-37 (octal PSRAM), 41,42 (OLED), 21 (mode btn), 38 (strip), 47 (matrix),
-// 43,44 (UART), 48 (RGB). PIN_STRIP_PWR / PIN_MAT_PWR are blocked too when they are set.
+// 43,44 (UART), 48 (RGB). PIN_STRIP_PWR is blocked too when they are set.
 #if PAD_CLASSIC
 // original ESP32: not 0,2 (strapping / setup button), 1,3 (serial), 6-11 (flash), 12 (strapping), 18,19 (strips), 21,22 (OLED), 23 (matrix), 24, 28-31 (do not exist), 37,38
 static const uint8_t ALLOWED_PINS[] = {4,5,13,14,15,16,17,25,26,27,32,33,34,35,36,39};   // 34-39 are input-only, without pull-up
@@ -405,12 +396,11 @@ static const uint8_t ALLOWED_PINS[] = {1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,1
 static const char DEFAULT_JSON[] =
   "{\"name\":\"MacroPad\",\"power\":500,\"pmode\":0,\"pswap\":1,\"batPin\":35,"
   "\"led\":{\"count\":8,\"bright\":60,\"count2\":0,\"bright2\":60,\"status\":1,\"hue\":160,\"fx\":\"breathe\",\"speed\":128},"
-  "\"matrix\":{\"w\":0,\"h\":0,\"bright\":40,\"hue\":96,\"fx\":\"plasma\",\"speed\":128,\"serp\":1,\"vert\":0,\"flipX\":0,\"flipY\":0},"
   "\"oled\":{\"on\":1,\"bright\":128,\"rot\":0,\"sleep\":0,\"page\":0,\"home\":\"clock\",\"text\":\"MacroPad\"},"
   "\"clock\":{\"on\":1,\"h24\":1,\"ssid\":\"\",\"pass\":\"\",\"tz\":\"EET-2EEST,M3.5.0/0,M10.5.0/0\"},"
   "\"components\":["
   "{\"type\":\"button\",\"pin\":32,\"action\":\"led:next\",\"dbl\":\"led:prev\",\"long\":\"led:toggle\","
-    "\"fnAction\":\"mat:next\",\"fnDbl\":\"mat:prev\",\"fnLong\":\"mat:toggle\"},"
+    "\"fnAction\":\"key:ctrl+z\"},"
   "{\"type\":\"button\",\"pin\":33,\"action\":\"key:ctrl+c\"},"
   "{\"type\":\"button\",\"pin\":25,\"action\":\"key:ctrl+v\"},"
   "{\"type\":\"button\",\"pin\":26,\"action\":\"media:playpause\"},"
@@ -425,7 +415,6 @@ static const char DEFAULT_JSON[] =
 static const char DEFAULT_JSON[] =
   "{\"name\":\"MacroPad\",\"power\":500,\"pmode\":0,\"pswap\":1,"
   "\"led\":{\"count\":8,\"bright\":60,\"count2\":0,\"bright2\":60,\"status\":1,\"hue\":160,\"fx\":\"breathe\",\"speed\":128},"
-  "\"matrix\":{\"w\":0,\"h\":0,\"bright\":40,\"hue\":96,\"fx\":\"plasma\",\"speed\":128,\"serp\":1,\"vert\":0,\"flipX\":0,\"flipY\":0},"
   "\"oled\":{\"on\":1,\"bright\":128,\"rot\":0,\"sleep\":0,\"page\":0,\"home\":\"clock\",\"text\":\"MacroPad\"},"
   "\"clock\":{\"on\":1,\"h24\":1,\"ssid\":\"\",\"pass\":\"\",\"tz\":\"EET-2EEST,M3.5.0/0,M10.5.0/0\"},"
   "\"components\":["
@@ -451,41 +440,21 @@ enum { SF_BREATHE, SF_STATIC, SF_RAINBOW, SF_COLORLOOP, SF_SCANNER, SF_METEOR, S
 constexpr uint8_t N_STRIP_FX = SF_OFF + 1;
 static_assert(sizeof(STRIP_FX) / sizeof(STRIP_FX[0]) == SF_WLED, "strip effect names and enum do not match");
 
-static const char* const MAT_FX[] = {"plasma","psfire","fire","rain","waves","lava","ripples","life","stars",
-                                     "lissajous","rainbow","swirl","tunnel","radar","noise","ocean","checker",
-                                     "bounce","fireworks","starfield","equalizer","heart","sinewave","orbits",
-                                     "aurora","metaballs","fireflies","static","text","day color","timer",
-                                     "joystick"};   // then the WLED effects, then "off"
-enum { MF_PLASMA, MF_PSFIRE, MF_FIRE, MF_RAIN, MF_WAVES, MF_LAVA, MF_RIPPLES, MF_LIFE, MF_STARS,
-       MF_LISSAJOUS, MF_RAINBOW, MF_SWIRL, MF_TUNNEL, MF_RADAR, MF_NOISE, MF_OCEAN, MF_CHECKER,
-       MF_BOUNCE, MF_FIREWORKS, MF_STARFIELD, MF_EQ, MF_HEART, MF_SINEWAVE, MF_ORBITS,
-       MF_AURORA, MF_METABALLS, MF_FIREFLIES, MF_STATIC, MF_TEXT, MF_DAY, MF_TIMER, MF_JOY,
-       MF_WLED, MF_OFF = MF_WLED + wfx::WFX2D_N };   // MF_WLED.. = effects copied from WLED
-constexpr uint8_t N_GIF = 8;                            // GIFs uploaded in the setup page (kept on the flash), shown on the matrix
-constexpr uint8_t MF_GIF0 = MF_OFF + 1;                 // after "off", so saved effect numbers keep their meaning
-constexpr uint8_t N_MAT_FX = MF_GIF0 + N_GIF;
-static_assert(sizeof(MAT_FX) / sizeof(MAT_FX[0]) == MF_WLED, "matrix effect names and enum do not match");
-
 // names of the WLED effects: "W:" + WLED's own name (so they never clash with the pad's own effects)
-static char wledStripName[wfx::WFX1D_N][24], wledMatName[wfx::WFX2D_N][24];
+static char wledStripName[wfx::WFX1D_N][24];
 static struct WledNameInit {
   WledNameInit() {
     for (uint8_t i = 0; i < wfx::WFX1D_N; i++) snprintf(wledStripName[i], sizeof wledStripName[i], "W:%s", wfx::WFX1D[i].name);
-    for (uint8_t i = 0; i < wfx::WFX2D_N; i++) snprintf(wledMatName[i], sizeof wledMatName[i], "W:%s", wfx::WFX2D[i].name);
   }
 } wledNameInit;
 static const char* stripFxName(uint8_t i) { return i < SF_WLED ? STRIP_FX[i] : i < SF_OFF ? wledStripName[i - SF_WLED] : "off"; }
-static char gifName[N_GIF][24];                          // "GIF: name" (or "GIF 3 (empty)"), the names live in prefs gn0..gn7
-static const char* matFxName(uint8_t i)   { return i < MF_WLED ? MAT_FX[i]   : i < MF_OFF ? wledMatName[i - MF_WLED]   : i == MF_OFF ? "off" : gifName[(i - MF_GIF0) % N_GIF]; }
 static inline bool isWledStrip(uint8_t fx) { return fx >= SF_WLED && fx < SF_OFF; }
-static inline bool isWledMat(uint8_t fx)   { return fx >= MF_WLED && fx < MF_OFF; }
-static inline bool isGifMat(uint8_t fx)    { return fx >= MF_GIF0 && fx < MF_GIF0 + N_GIF; }
 
 // ---- favourite effects (ticked in the setup page): the effect buttons step only through the ticked ones.
 // Nothing ticked = all effects. Saved at once (not with "Save & Restart"). One bit per effect.
 constexpr uint8_t STICK_BASE_N = 65;                          // the stick's own effects, before the WLED ones
-constexpr uint8_t FAV_S_B = (N_STRIP_FX + 7) / 8, FAV_M_B = (N_MAT_FX + 7) / 8, FAV_K_B = (STICK_BASE_N + wfx::WFX1D_N + 1 + 7) / 8;
-static uint8_t favS[FAV_S_B], favM[FAV_M_B], favK[FAV_K_B];
+constexpr uint8_t FAV_S_B = (N_STRIP_FX + 7) / 8, FAV_K_B = (STICK_BASE_N + wfx::WFX1D_N + 1 + 7) / 8;
+static uint8_t favS[FAV_S_B], favK[FAV_K_B];
 static bool favAny(const uint8_t* m, uint8_t nb) { for (uint8_t i = 0; i < nb; i++) if (m[i]) return true; return false; }
 static bool favOn(const uint8_t* m, uint8_t i) { return m[i >> 3] & (1 << (i & 7)); }
 static uint8_t favStep(const uint8_t* m, uint8_t nb, uint8_t n, uint8_t cur, int dir) {
@@ -496,7 +465,7 @@ static uint8_t favStep(const uint8_t* m, uint8_t nb, uint8_t n, uint8_t cur, int
   }
   return cur;
 }
-static volatile int16_t  pvS = -1, pvM = -1;                  // effect the setup page shows live (-1 = none)
+static volatile int16_t  pvS = -1;                  // effect the setup page shows live (-1 = none)
 static volatile uint32_t pvUntil = 0;                         // ... until then (the page asks again every time you pick one)
 
 // OLED main screen: clock, page, cycle through animations, or one animation
@@ -509,15 +478,6 @@ static int8_t parseHome(const String& h) {
 
 // ============================ Globals ============================
 static Preferences prefs;
-static void gifNamesLoad() {
-  for (uint8_t i = 0; i < N_GIF; i++) {
-    char k[5]; snprintf(k, sizeof k, "gn%d", i);
-    String n = prefs.getString(k, "");
-    if (n.length()) snprintf(gifName[i], sizeof gifName[i], "GIF: %s", n.c_str());
-    else snprintf(gifName[i], sizeof gifName[i], "GIF %d (empty)", i + 1);
-  }
-}
-
 static WebServer   server(80);
 static DNSServer   dns;
 static bool        cfgMode = false;
@@ -525,24 +485,16 @@ static String      deviceName = "MacroPad";
 static uint16_t    powerMA = 500;
 
 struct StripCfg { uint16_t count = 8, count2 = 0; uint8_t bright = 60, bright2 = 60, hue = 160, speed = 128; bool status = true; } sCfg;   // count2 = second strip (0 = none); status = strip 1 shows song / timer / stopwatch
-static char matText[65] = "MacroPad";                   // matrix "text" effect ({time} and {song} are filled in)
-static uint8_t matTextSpeed = 3;        // setup page, 1 (slowest) .. 10 (fastest)
-static int textScroll(uint32_t now, int w, int W) {        // x position of scrolling text (2.5 pixels / s per speed step)
-  const uint32_t pos = (uint32_t)((uint64_t)now * matTextSpeed * 5 / 2000);
-  return W - (int)(pos % (uint32_t)(w + W));
-}
-
 // inputs for the new LED effects and games
 static volatile float    gStickX = 0, gStickY = 0;       // joystick -1..1 (right / down = positive)
 static volatile int32_t  encSpin = 0;                     // encoder steps (encoder rainbow)
 static volatile uint16_t keyPresses = 0;                  // every action (key ripple, typing heat)
 
-// timer (timer button + matrix "timer" effect)
+// timer (timer button)
 enum : uint8_t { T_IDLE, T_SET, T_RUN, T_ALARM };
 static volatile uint8_t  timerState = T_IDLE;
 static volatile int32_t  timerSetMs = 0;                  // time being set (or left, when paused)
 static volatile uint32_t timerEndAt = 0, timerTotalMs = 1, timerAlarmAt = 0, timerTouchAt = 0, timerPopupUntil = 0;
-static int16_t           timerPrevFx = -1;                // matrix effect to go back to after the timer
 static int32_t timerRemaining() {
   if (timerState == T_RUN) { int32_t r = (int32_t)(timerEndAt - millis()); return r > 0 ? r : 0; }
   return timerSetMs;
@@ -553,7 +505,7 @@ static volatile bool     swMode = false;                  // the timer button wo
 static volatile uint8_t  swState = SW_IDLE;
 static volatile uint32_t swStartAt = 0, swAccum = 0;      // elapsed = swAccum (+ time since swStartAt while running)
 static uint32_t swElapsed() { return swState == SW_RUN ? swAccum + (millis() - swStartAt) : swAccum; }
-constexpr const char* FW_VERSION = "7.3";
+constexpr const char* FW_VERSION = "7.4";
 static volatile bool sotaBusy = false;                    // sending a firmware file to the stick right now
 static bool sleepAllowed() { return timerState == T_IDLE && swState == SW_IDLE && !sotaBusy; }   // never sleep with a timer / stopwatch / stick update going
 
@@ -576,15 +528,12 @@ static uint8_t batBrightScale() {                         // 255 = full; down to
   return (uint8_t)(77 + (p - 10) * (255 - 77) / 40);
 }
 
-struct MatCfg   { uint8_t w = 0, h = 0, bright = 40, hue = 96, speed = 128;
-                  bool serp = true, vert = false, flipX = false, flipY = false; } mCfg;
 struct OledCfg  { bool on = true; uint8_t bright = 128; bool rot = false; uint16_t sleepS = 0; uint8_t page = 0;
                   char text[37] = "MacroPad"; } oCfg;   // main screen is kept in oHome
-static bool matOn = false;
 
 // runtime state shared between loop() and the LED/OLED task
-static volatile uint8_t  curSFx = 0, curMFx = 0, oledPage = 0, flashLevel = 0;
-static volatile bool     oledOn = true, fxDirty = false, forceWhite = false, stripOff = false, matOff = false;
+static volatile uint8_t  curSFx = 0, oledPage = 0, flashLevel = 0;
+static volatile bool     oledOn = true, fxDirty = false, forceWhite = false, stripOff = false;
 static volatile uint32_t fxChangedMs = 0, fxPopupUntil = 0, lastInput = 0;
 static volatile uint32_t pagePopupUntil = 0;             // OLED shows the chosen page instead of the clock until then
 static volatile bool     popupMedia = false;              // the popup is for a media key / song / volume change
@@ -594,7 +543,7 @@ static volatile uint16_t lastMediaKey = 0;                // last media key sent
 static volatile uint8_t  profile = 0;                     // 0 = iPad, 1 = PC
 static volatile uint8_t  nightNow = 255;                  // night mode brightness scale right now (255 = day)
 // brightness knob (a pot with "controls" set to a brightness): 255 = full, multiplies the saved brightness
-static volatile uint8_t  potAll = 255, potStrip = 255, potMat = 255, potOled = 255;
+static volatile uint8_t  potAll = 255, potStrip = 255, potOled = 255;
 // config mode on the home Wi-Fi: 0 = not set, 1 = joining, 2 = on it, 3 = failed
 static volatile uint8_t homeState = 0;
 static char     homeIp[16] = "";
@@ -627,11 +576,11 @@ static uint64_t wakeMask = 0;                             // pins that can wake 
 // and are reset in setup() unless they were left there by armAndSleep (rtcLwMagic)
 constexpr uint32_t LW_MAGIC = 0x5A1EE9C3;
 RTC_NOINIT_ATTR static uint32_t rtcLwMagic, rtcLwCause;
-RTC_NOINIT_ATTR static bool rtcValid, rtcStripOff, rtcMatOff, rtcRemote;
+RTC_NOINIT_ATTR static bool rtcValid, rtcStripOff, rtcRemote;
 RTC_NOINIT_ATTR static uint64_t rtcWakeMask;
 #else
 RTC_DATA_ATTR static bool rtcValid = false;               // kept across deep sleep, lost on power-off
-RTC_DATA_ATTR static bool rtcStripOff = false, rtcMatOff = false;
+RTC_DATA_ATTR static bool rtcStripOff = false;
 RTC_DATA_ATTR static uint64_t rtcWakeMask = 0;            // wake pins, kept so a quick "listen" wake can sleep again
 RTC_DATA_ATTR static bool rtcRemote = false;              // a wireless joystick is configured
 #endif
@@ -655,14 +604,8 @@ static void noteInput(const char* label) {
   popupMedia = false;                                     // fire() sets it again for media keys
   if (label && label[0]) { strncpy(lastLabel, label, 20); lastLabel[20] = 0; }
 }
-// matrix switches to the timer while it is used, and back afterwards
-static void timerShow() {
-  if (matOn && curMFx != MF_TIMER) { timerPrevFx = curMFx; curMFx = MF_TIMER; }
-}
-static void timerHide() {                                  // matrix back to its effect
-  if (timerPrevFx >= 0 && curMFx == MF_TIMER) curMFx = (uint8_t)timerPrevFx;
-  timerPrevFx = -1;
-}
+static void timerShow() {}   // (the timer used to show on the matrix)
+static void timerHide() {}
 static bool timerResume = false;                          // paused while running: going on keeps the full length
 static void timerStop() {
   timerState = T_IDLE; timerSetMs = 0; timerPopupUntil = 0; timerResume = false;
@@ -1009,13 +952,12 @@ static Action parseAction(String s) {
   return a;
 }
 
-// next/prev while a strip or matrix is off just turns it back on (without changing the effect)
+// next/prev while the strip is off just turns it back on (without changing the effect)
 static void runLocal(uint8_t l) {
   switch (l) {
     case 1: if (stripOff) stripOff = false; else curSFx = favStep(favS, FAV_S_B, N_STRIP_FX, curSFx, 1); break;
     case 2: if (stripOff) stripOff = false; else curSFx = favStep(favS, FAV_S_B, N_STRIP_FX, curSFx, -1); break;
-    case 3: if (matOn) { if (matOff) matOff = false; else curMFx = favStep(favM, FAV_M_B, N_MAT_FX, curMFx, 1); } break;
-    case 4: if (matOn) { if (matOff) matOff = false; else curMFx = favStep(favM, FAV_M_B, N_MAT_FX, curMFx, -1); } break;
+    case 3: case 4: case 8: return;                        // the old matrix actions (mat:...) do nothing now
     case 5: oledPage = (oledPage + 1) % 5; return;
     case 6: oledOn = !oledOn; return;
     case 10: setProfile(profile ^ 1, true); return;        // iPad <-> PC (until the next connection in automatic mode)
@@ -1029,7 +971,6 @@ static void runLocal(uint8_t l) {
       return;
     }
     case 7: stripOff = !stripOff; break;
-    case 8: if (matOn) matOff = !matOff; break;
     default: return;
   }
   fxDirty = true; fxChangedMs = millis(); fxPopupUntil = millis() + POPUP_MS;   // show effect name on the OLED
@@ -1283,7 +1224,6 @@ class TimerButton : public Component {
     timerStop();
     swState = SW_IDLE; swAccum = 0;
     swMode = !swMode;
-    if (swMode) timerShow();                             // matrix shows 0:00
     timerPopupUntil = millis() + 2000; markUsed();
     Serial.println(swMode ? "Timer button: stopwatch" : "Timer button: timer");
   }
@@ -1394,7 +1334,7 @@ public:
 };
 
 // Pot: either steps (every step fires "up" / "down" actions, e.g. volume), or a brightness knob (bt != 0):
-// bt 1 = whole device (strip + matrix + OLED + stick), 2 = strip, 3 = matrix, 4 = OLED.
+// bt 1 = whole device (strip + OLED + stick), 2 = strip, 4 = OLED.
 // The knob multiplies the brightness saved in the setup page (full turn = that brightness, down = dark).
 class Pot : public Component {
   uint8_t pin; uint8_t steps; ActPair up, down; uint8_t bt; bool inv;
@@ -1408,7 +1348,7 @@ public:
     pinMode(pin, INPUT);
   }
   void setLevel(uint8_t v) {
-    switch (bt) { case 1: potAll = v; break; case 2: potStrip = v; break; case 3: potMat = v; break; case 4: potOled = v; break; }
+    switch (bt) { case 1: potAll = v; break; case 2: potStrip = v; break; case 4: potOled = v; break; }
   }
   void update() override {
     if (millis() - lastRead < 10) return;
@@ -1868,61 +1808,12 @@ static uint8_t    ncomps = 0;
 
 // ============================ LEDs ============================
 static CRGB sBuf[MAX_STRIP], sOut[MAX_STRIP], s2Out[MAX_STRIP];   // sBuf = effect canvas, sOut = strip 1 output, s2Out = strip 2 output
-static CRGB mBuf[MAX_MAT + 1], mOut[MAX_MAT];            // mBuf has 1 spare slot for out-of-range pixels
-static uint32_t sT = 0, mT = 0;                          // effect clocks (scaled by speed)
+static uint32_t sT = 0;                                  // effect clock (scaled by speed)
 
 // Beat helper driven by our own clock: returns lo..hi, 'bpm' cycles per minute
 static uint8_t tbeat(uint32_t t, uint8_t bpm, uint8_t lo, uint8_t hi) {
   uint8_t ph = (uint8_t)(((uint64_t)t * bpm) / 234);
   return lo + (uint8_t)(((uint16_t)sin8(ph) * (uint8_t)(hi - lo)) >> 8);
-}
-
-// ---- matrix coordinate mapping: logical (0,0) = top-left as you look at it
-static uint16_t XY(int x, int y) {
-  if (x < 0 || y < 0 || x >= mCfg.w || y >= mCfg.h) return MAX_MAT;
-  if (mCfg.flipX) x = mCfg.w - 1 - x;
-  if (mCfg.flipY) y = mCfg.h - 1 - y;
-  if (mCfg.vert)  return x * mCfg.h + ((mCfg.serp && (x & 1)) ? mCfg.h - 1 - y : y);
-  return y * mCfg.w + ((mCfg.serp && (y & 1)) ? mCfg.w - 1 - x : x);
-}
-#define FOR_XY for (uint8_t y = 0; y < H; y++) for (uint8_t x = 0; x < W; x++)
-
-// ---- GIF player. File /gifN.bin: 'G' 'F' w h framesLo framesHi, then per frame: delay ms (2 bytes) + w*h*3 RGB bytes.
-static uint8_t* gifBuf = nullptr; static int8_t gifSlot = -1; static uint8_t gifW = 0, gifH = 0; static uint16_t gifN = 0;
-static uint32_t gifTotal = 0; static volatile uint32_t gifGen = 1, gifSeen = 0;
-static void gifLoad(uint8_t slot) {
-  if (gifBuf) { free(gifBuf); gifBuf = nullptr; }
-  gifSlot = slot; gifSeen = gifGen; gifN = 0;
-  if (!ffatOk) ffatOk = FFat.begin(false);
-  if (!ffatOk) return;
-  char path[16]; snprintf(path, sizeof path, "/gif%d.bin", slot);
-  File f = FFat.open(path, FILE_READ);
-  if (!f) return;
-  const size_t sz = f.size();
-  if (sz < 6 || sz > 130000) { f.close(); return; }
-  uint8_t* b = (uint8_t*)ps_malloc(sz); if (!b) b = (uint8_t*)malloc(sz);
-  if (!b) { f.close(); return; }
-  const size_t got = f.read(b, sz); f.close();
-  const uint8_t w = b[2], h = b[3]; const uint16_t n = b[4] | (b[5] << 8);
-  if (got != sz || b[0] != 'G' || b[1] != 'F' || !w || !h || !n || sz != 6 + (size_t)n * (2 + w * h * 3)) { free(b); return; }
-  gifBuf = b; gifW = w; gifH = h; gifN = n; gifTotal = 0;
-  size_t o = 6; for (uint16_t i = 0; i < n; i++) { gifTotal += max<uint16_t>(20, b[o] | (b[o + 1] << 8)); o += 2 + w * h * 3; }
-}
-static void gifDraw(uint8_t slot, uint8_t W, uint8_t H, uint32_t t) {
-  if (gifSlot != (int8_t)slot || gifSeen != gifGen) gifLoad(slot);
-  if (!gifBuf || !gifN) { fill_solid(mBuf, (uint16_t)W * H, CHSV(0, 0, 25)); return; }     // empty slot: dim grey
-  uint32_t pos = t % gifTotal; size_t o = 6; uint16_t fr = 0;
-  for (; fr < gifN; fr++) {
-    const uint16_t d = max<uint16_t>(20, gifBuf[o] | (gifBuf[o + 1] << 8));
-    if (pos < d) break;
-    pos -= d; o += 2 + (size_t)gifW * gifH * 3;
-  }
-  if (fr >= gifN) o = 6;
-  const uint8_t* px = gifBuf + o + 2;
-  for (uint8_t y = 0; y < H; y++) for (uint8_t x = 0; x < W; x++) {
-    const uint8_t* c = px + ((size_t)(y * gifH / H) * gifW + (x * gifW / W)) * 3;
-    mBuf[XY(x, y)] = CRGB(c[0], c[1], c[2]);
-  }
 }
 
 // angle of (dx,dy) mapped to 0..255
@@ -2162,650 +2053,6 @@ static void stripFx(uint8_t fx, uint16_t n) {
   }
 }
 
-// ---- matrix state
-static uint8_t heat2[MAX_W * 16];
-static int8_t rainY[MAX_W];
-struct Rip { float cx, cy; uint32_t t0; uint8_t hue; bool on; };
-static Rip rips[4];
-static uint8_t lifeA[256], lifeB[256], lifeAge[256]; static uint16_t lifeGen = 0;
-
-// particles (PS fire, fireworks, starfield, fireflies)
-struct Part { float x, y, vx, vy, life, dlife; uint8_t hue; bool on; };
-static Part  parts[256];
-static float hbuf[MAX_W * 16], htmp[MAX_W * 16];
-static float fireAcc = 0, starAcc = 0;
-static float bb[4]; static bool bbInit = false;                                   // bounce
-static bool  fwRocket = false; static float fwx, fwy, fwvy, fwty; static uint8_t fwhue; static uint32_t fwNext = 0;   // fireworks
-
-static void lifeSeed() {
-  for (uint16_t i = 0; i < 256; i++) lifeA[i] = ((i % 16) < mCfg.w && (i / 16) < mCfg.h && random8() < 90) ? 1 : 0;
-  memset(lifeAge, 0, sizeof lifeAge); lifeGen = 0;
-}
-static void resetMat() {
-  fill_solid(mBuf, MAX_MAT + 1, CRGB::Black);
-  memset(heat2, 0, sizeof heat2);
-  memset(hbuf, 0, sizeof hbuf);
-  fireAcc = 0; starAcc = 0; bbInit = false; fwRocket = false; fwNext = 0;
-  for (auto& p : parts) p.on = false;
-  for (auto& r : rainY) r = -1;
-  for (auto& r : rips) r.on = false;
-  lifeSeed();
-}
-
-// PS Fire: embers rise from the bottom at a steady rate, cool as they climb, and are splatted into a
-// heat field that fades and is blurred every frame. That gives soft flame tongues instead of sparkles.
-// Tuning: FIRE_GAIN = brightness, FIRE_FADE = how long the glow lingers (closer to 1 = longer),
-//         spawn rate = the 0.18f in fireAcc.
-static void psFire(uint8_t W, uint8_t H) {
-  const float FIRE_GAIN = 85.0f, FIRE_FADE = 0.78f;
-  const float spd = (mCfg.speed + 16) / 144.0f;
-  const uint32_t t = mT;
-
-  fireAcc += W * 0.18f * spd;
-  while (fireAcc >= 1.0f) {
-    fireAcc -= 1.0f;
-    for (auto& p : parts) {
-      if (p.on) continue;
-      p.on = true;
-      p.x = random16((W - 1) * 100 + 1) / 100.0f;
-      p.y = (H - 1) + random8() / 320.0f;
-      p.vx = ((int)random8() - 128) / 4000.0f;
-      p.vy = -(0.14f + random8() / 2200.0f);
-      float rise = H * (0.55f + random8() / 600.0f);       // each ember climbs 55%..97% of the height
-      p.life = 1.0f; p.dlife = -p.vy / rise;
-      break;
-    }
-  }
-
-  for (uint8_t y = 0; y < H; y++) for (uint8_t x = 0; x < W; x++) hbuf[y * 16 + x] *= FIRE_FADE;
-
-  auto add = [&](int ax, int ay, float v) { if (ax >= 0 && ax < W && ay >= 0 && ay < H) hbuf[ay * 16 + ax] += v; };
-  for (auto& p : parts) {
-    if (!p.on) continue;
-    uint8_t ph = (uint8_t)(((int)(t >> 3) + (int)(p.y * 24.0f)) & 0xFF);
-    p.vx += ((int)sin8(ph) - 128) / 128.0f * 0.004f;       // smooth sway, no random jitter
-    p.vx *= 0.96f;
-    p.x += p.vx * spd; p.y += p.vy * spd; p.life -= p.dlife * spd;
-    if (p.life <= 0 || p.y < -0.5f) { p.on = false; continue; }
-    if (p.x < 0) p.x = 0;
-    if (p.x > W - 1) p.x = W - 1;
-    float hv = FIRE_GAIN * p.life * sqrtf(sqrtf(p.life));
-    int ix = (int)p.x, iy = (int)floorf(p.y);
-    float fx = p.x - ix, fy = p.y - iy;
-    add(ix,     iy,     (1 - fx) * (1 - fy) * hv);
-    add(ix + 1, iy,     fx * (1 - fy) * hv);
-    add(ix,     iy + 1, (1 - fx) * fy * hv);
-    add(ix + 1, iy + 1, fx * fy * hv);
-  }
-
-  for (uint8_t y = 0; y < H; y++) for (uint8_t x = 0; x < W; x++) {
-    float c = hbuf[y * 16 + x];
-    float l = x > 0     ? hbuf[y * 16 + x - 1] : c;
-    float r = x < W - 1 ? hbuf[y * 16 + x + 1] : c;
-    float u = y > 0     ? hbuf[(y - 1) * 16 + x] : c;
-    float d = y < H - 1 ? hbuf[(y + 1) * 16 + x] : c;
-    htmp[y * 16 + x] = c * 0.5f + (l + r) * 0.15f + (u + d) * 0.10f;
-  }
-  memcpy(hbuf, htmp, sizeof hbuf);
-
-  FOR_XY {
-    float v = hbuf[y * 16 + x];
-    if (v > 255.0f) v = 255.0f;
-    mBuf[XY(x, y)] = HeatColor((uint8_t)(v * 0.66f));
-  }
-}
-
-// 5x8 pixel font for the matrix, ASCII 32-126 (from the X11 koi5x8 bitmap font). 5 columns per letter,
-// bit 0 = top row. FONT_W = used width of each letter (proportional spacing).
-static const uint8_t FONT5[95][5] PROGMEM = {
-  {0x00,0x00,0x00,0x00,0x00},  //  
-  {0x5E,0x00,0x00,0x00,0x00},  // !
-  {0x0E,0x00,0x0E,0x00,0x00},  // "
-  {0x14,0x7F,0x14,0x7F,0x14},  // #
-  {0x04,0x2A,0x7F,0x2A,0x10},  // $
-  {0x16,0x08,0x34,0x00,0x00},  // %
-  {0x36,0x49,0x36,0x40,0x00},  // &
-  {0x0E,0x00,0x00,0x00,0x00},  // '
-  {0x3C,0x42,0x00,0x00,0x00},  // (
-  {0x42,0x3C,0x00,0x00,0x00},  // )
-  {0x54,0x38,0x38,0x54,0x00},  // *
-  {0x10,0x10,0x7C,0x10,0x10},  // +
-  {0x80,0x60,0x20,0x00,0x00},  // ,
-  {0x10,0x10,0x10,0x10,0x00},  // -
-  {0x40,0xE0,0x40,0x00,0x00},  // .
-  {0x60,0x10,0x08,0x06,0x00},  // /
-  {0x3C,0x42,0x3C,0x00,0x00},  // 0
-  {0x44,0x7E,0x40,0x00,0x00},  // 1
-  {0x64,0x52,0x52,0x4C,0x00},  // 2
-  {0x22,0x4A,0x4E,0x32,0x00},  // 3
-  {0x18,0x14,0x7E,0x10,0x00},  // 4
-  {0x2E,0x4A,0x4A,0x32,0x00},  // 5
-  {0x3C,0x4A,0x4A,0x30,0x00},  // 6
-  {0x02,0x62,0x1A,0x06,0x00},  // 7
-  {0x34,0x4A,0x4A,0x34,0x00},  // 8
-  {0x0C,0x52,0x52,0x3C,0x00},  // 9
-  {0x6C,0x6C,0x00,0x00,0x00},  // :
-  {0x80,0x6C,0x2C,0x00,0x00},  // ;
-  {0x18,0x24,0x42,0x00,0x00},  // <
-  {0x28,0x28,0x28,0x28,0x00},  // =
-  {0x42,0x24,0x18,0x00,0x00},  // >
-  {0x04,0x52,0x0C,0x00,0x00},  // ?
-  {0x3C,0x42,0x99,0xA5,0x1E},  // @
-  {0x7C,0x12,0x12,0x7C,0x00},  // A
-  {0x7E,0x4A,0x4A,0x34,0x00},  // B
-  {0x3C,0x42,0x42,0x24,0x00},  // C
-  {0x7E,0x42,0x42,0x3C,0x00},  // D
-  {0x7E,0x4A,0x4A,0x42,0x00},  // E
-  {0x7E,0x0A,0x0A,0x02,0x00},  // F
-  {0x3C,0x42,0x52,0x34,0x00},  // G
-  {0x7E,0x08,0x08,0x7E,0x00},  // H
-  {0x42,0x7E,0x42,0x00,0x00},  // I
-  {0x20,0x42,0x3E,0x02,0x00},  // J
-  {0x7E,0x08,0x34,0x42,0x00},  // K
-  {0x7E,0x40,0x40,0x40,0x00},  // L
-  {0x7E,0x0C,0x0C,0x7E,0x00},  // M
-  {0x7E,0x0C,0x38,0x7E,0x00},  // N
-  {0x3C,0x42,0x42,0x3C,0x00},  // O
-  {0x7E,0x12,0x12,0x0C,0x00},  // P
-  {0x3C,0x52,0x62,0xBC,0x00},  // Q
-  {0x7E,0x12,0x12,0x6C,0x00},  // R
-  {0x24,0x4A,0x52,0x24,0x00},  // S
-  {0x02,0x7E,0x02,0x00,0x00},  // T
-  {0x3E,0x40,0x40,0x3E,0x00},  // U
-  {0x1E,0x60,0x60,0x1E,0x00},  // V
-  {0x7E,0x30,0x30,0x7E,0x00},  // W
-  {0x66,0x18,0x18,0x66,0x00},  // X
-  {0x06,0x08,0x70,0x08,0x06},  // Y
-  {0x62,0x52,0x4A,0x46,0x00},  // Z
-  {0x7E,0x42,0x42,0x00,0x00},  // [
-  {0x06,0x08,0x10,0x60,0x00},  // backslash
-  {0x42,0x42,0x7E,0x00,0x00},  // ]
-  {0x04,0x02,0x04,0x00,0x00},  // ^
-  {0x80,0x80,0x80,0x80,0x00},  // _
-  {0x02,0x04,0x00,0x00,0x00},  // `
-  {0x30,0x48,0x48,0x78,0x00},  // a
-  {0x7E,0x48,0x48,0x30,0x00},  // b
-  {0x30,0x48,0x48,0x00,0x00},  // c
-  {0x30,0x48,0x48,0x7E,0x00},  // d
-  {0x30,0x68,0x58,0x10,0x00},  // e
-  {0x10,0x7C,0x12,0x04,0x00},  // f
-  {0x10,0xA8,0xA8,0x70,0x00},  // g
-  {0x7E,0x08,0x08,0x70,0x00},  // h
-  {0x48,0x7A,0x40,0x00,0x00},  // i
-  {0x40,0x80,0x7A,0x00,0x00},  // j
-  {0x7E,0x10,0x10,0x68,0x00},  // k
-  {0x42,0x7E,0x40,0x00,0x00},  // l
-  {0x78,0x08,0x70,0x08,0x70},  // m
-  {0x78,0x08,0x08,0x70,0x00},  // n
-  {0x30,0x48,0x48,0x30,0x00},  // o
-  {0xF8,0x28,0x28,0x10,0x00},  // p
-  {0x10,0x28,0x28,0xF8,0x00},  // q
-  {0x78,0x10,0x08,0x10,0x00},  // r
-  {0x50,0x58,0x28,0x00,0x00},  // s
-  {0x08,0x3E,0x48,0x20,0x00},  // t
-  {0x38,0x40,0x40,0x78,0x00},  // u
-  {0x38,0x40,0x38,0x00,0x00},  // v
-  {0x38,0x40,0x30,0x40,0x38},  // w
-  {0x48,0x30,0x30,0x48,0x00},  // x
-  {0x58,0xA0,0xA0,0x78,0x00},  // y
-  {0x48,0x68,0x58,0x48,0x00},  // z
-  {0x08,0x2A,0x55,0x41,0x00},  // {
-  {0x7E,0x00,0x00,0x00,0x00},  // |
-  {0x41,0x55,0x2A,0x08,0x00},  // }
-  {0x04,0x02,0x04,0x02,0x00},  // ~
-};
-static const uint8_t FONT_W[95] PROGMEM = {2,1,3,5,5,3,4,1,2,2,4,5,3,4,3,4,3,3,4,4,4,4,4,4,4,4,2,3,3,4,3,3,5,4,4,4,4,4,4,4,4,3,4,4,4,4,4,4,4,4,4,4,3,4,4,4,4,5,4,3,4,3,3,4,2,4,4,3,4,4,4,4,4,3,3,4,3,5,4,4,4,4,4,3,4,4,3,5,4,4,4,4,1,4,4};
-
-// draw text on the matrix at (x0, y0); returns the width in pixels
-static int textWidth(const char* s) {
-  int w = 0;
-  for (const char* p = s; *p; p++) { uint8_t c = (uint8_t)*p; if (c < 32 || c > 126) c = '?'; w += pgm_read_byte(&FONT_W[c - 32]) + 1; }
-  return w;
-}
-static void drawText(const char* s, int x, int y0, uint8_t W, uint8_t H, uint8_t hue0, bool rainbow) {
-  for (const char* p = s; *p && x < W; p++) {
-    uint8_t c = (uint8_t)*p; if (c < 32 || c > 126) c = '?';
-    const uint8_t idx = c - 32, w = pgm_read_byte(&FONT_W[idx]);
-    for (uint8_t col = 0; col < w; col++, x++) {
-      if (x < 0 || x >= W) continue;
-      const uint8_t bits = pgm_read_byte(&FONT5[idx][col]);
-      for (uint8_t r = 0; r < 8; r++)
-        if ((bits >> r) & 1) { int y = y0 + r; if (y >= 0 && y < H) mBuf[XY(x, y)] = CHSV(rainbow ? (uint8_t)(hue0 + x * 10) : hue0, 255, 255); }
-    }
-    x++;                                                    // gap between letters
-  }
-}
-// 3x5 digits for the timer (index 10 = ':')
-static const uint8_t DIG3[11][5] = {{7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},{7,4,7,1,7},
-                                    {7,4,7,5,7},{7,1,1,1,1},{7,5,7,5,7},{7,5,7,1,7},{0,1,0,1,0}};
-static int drawDigit(uint8_t d, int x, int y, CRGB c, uint8_t W, uint8_t H) {   // returns width
-  const int w = d == 10 ? 1 : 3;
-  for (int r = 0; r < 5; r++) for (int k = 0; k < w; k++)
-    if ((DIG3[d][r] >> (w - 1 - k)) & 1) { int xx = x + k, yy = y + r; if (xx >= 0 && xx < W && yy >= 0 && yy < H) mBuf[XY(xx, yy)] = c; }
-  return w;
-}
-
-
-static void matFx(uint8_t fx, uint8_t W, uint8_t H, uint16_t N) {
-  const uint32_t t = mT; const uint8_t hue = mCfg.hue;
-  const float spd = (mCfg.speed + 16) / 144.0f;
-  const float mcx = (W - 1) / 2.0f, mcy = (H - 1) / 2.0f;
-  switch (fx) {
-    case MF_PLASMA:
-      FOR_XY {
-        uint8_t v = (sin8(x * 20 + (t >> 4)) + sin8(y * 18 - (t >> 5)) + sin8((x + y) * 12 + (t >> 3))) / 3;
-        mBuf[XY(x, y)] = ColorFromPalette(PartyColors_p, v + (t >> 6), 255);
-      }
-      break;
-    case MF_PSFIRE: psFire(W, H); break;
-    case MF_FIRE: {
-      static uint32_t last = 0;
-      if (t - last >= 30) {
-        last = t;
-        uint16_t cl = 550 / H + 2; if (cl > 255) cl = 255;
-        for (uint8_t x = 0; x < W; x++) {
-          uint8_t* c = &heat2[x * 16];
-          for (uint8_t y = 0; y < H; y++) c[y] = qsub8(c[y], random8(0, cl));
-          for (int y = H - 1; y >= 2; y--) c[y] = (c[y - 1] + c[y - 2] + c[y - 2]) / 3;
-          if (random8() < 130) { uint8_t y = random8(H < 3 ? H : 3); c[y] = qadd8(c[y], random8(160, 255)); }
-        }
-      }
-      FOR_XY mBuf[XY(x, H - 1 - y)] = HeatColor(heat2[x * 16 + y]);
-    } break;
-    case MF_RAIN: {
-      static uint32_t last = 0;
-      fadeToBlackBy(mBuf, N, 35);
-      if (t - last >= 70) {
-        last = t;
-        for (uint8_t x = 0; x < W; x++) {
-          if (rainY[x] >= 0) {
-            mBuf[XY(x, rainY[x])] = CHSV(hue, 255, 200);
-            rainY[x]++;
-            if (rainY[x] >= H) rainY[x] = -1; else mBuf[XY(x, rainY[x])] = CHSV(hue, 70, 255);
-          } else if (random8() < 25) { rainY[x] = 0; mBuf[XY(x, 0)] = CHSV(hue, 70, 255); }
-        }
-      }
-    } break;
-    case MF_WAVES:
-      FOR_XY {
-        uint8_t h = (t >> 5) + (sin8(x * 24 + (t >> 2)) >> 2) + y * 6;
-        uint8_t v = 100 + (sin8(y * 28 - (t >> 2)) >> 1);
-        mBuf[XY(x, y)] = CHSV(h, 255, v);
-      }
-      break;
-    case MF_LAVA:
-      FOR_XY {
-        uint8_t nz = inoise8(x * 40, y * 40 + (t >> 3), t >> 4);
-        nz = qadd8(qsub8(nz, 40), nz >> 2);
-        mBuf[XY(x, y)] = ColorFromPalette(LavaColors_p, nz, 255);
-      }
-      break;
-    case MF_RIPPLES: {
-      fill_solid(mBuf, N, CRGB::Black);
-      if (random8() < 5) for (auto& r : rips) if (!r.on) {
-        r.on = true; r.cx = random16(W * 10) / 10.0f; r.cy = random16(H * 10) / 10.0f; r.t0 = t; r.hue = random8();
-        break;
-      }
-      float maxR = (W + H) * 0.5f;
-      for (auto& r : rips) {
-        if (!r.on) continue;
-        float rad = (t - r.t0) * 0.005f;
-        if (rad > maxR) { r.on = false; continue; }
-        float fade = 1.0f - rad / maxR;
-        FOR_XY {
-          float d = sqrtf((x - r.cx) * (x - r.cx) + (y - r.cy) * (y - r.cy));
-          float dl = fabsf(d - rad);
-          if (dl < 1.2f) { CRGB c = CHSV(r.hue, 255, (uint8_t)((1.2f - dl) / 1.2f * 255.0f * fade)); mBuf[XY(x, y)] += c; }
-        }
-      }
-    } break;
-    case MF_LIFE: {
-      static uint32_t last = 0;
-      if (t - last >= 140) {
-        last = t;
-        uint16_t alive = 0; bool same = true;
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-          uint8_t nb = 0;
-          for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
-            if (dx || dy) nb += lifeA[((y + dy + H) % H) * 16 + (x + dx + W) % W];
-          uint16_t i = y * 16 + x; uint8_t c = lifeA[i];
-          uint8_t nw = (c && (nb == 2 || nb == 3)) || (!c && nb == 3);
-          lifeB[i] = nw;
-          if (nw != c) same = false;
-          if (nw) { alive++; lifeAge[i] = c ? qadd8(lifeAge[i], 8) : 0; }
-        }
-        memcpy(lifeA, lifeB, sizeof lifeA); lifeGen++;
-        if (alive < 3 || same || lifeGen > 400) lifeSeed();
-      }
-      fadeToBlackBy(mBuf, N, 60);
-      FOR_XY if (lifeA[y * 16 + x]) mBuf[XY(x, y)] = CHSV(hue + lifeAge[y * 16 + x], 255, 255);
-    } break;
-    case MF_STARS:
-      fadeToBlackBy(mBuf, N, 25);
-      if (random8() < 40 + (mCfg.speed >> 2)) mBuf[random16(N)] = CHSV(hue + random8(50), random8(120, 255), 255);
-      break;
-    case MF_LISSAJOUS: {
-      fadeToBlackBy(mBuf, N, 40);
-      uint8_t xs = sin8((t >> 2) * 3), ys = sin8((t >> 2) * 2 + 64);
-      mBuf[XY((xs * W) >> 8, (ys * H) >> 8)] = CHSV(t >> 4, 255, 255);
-    } break;
-
-    // ---- newer matrix effects
-    case MF_RAINBOW:
-      FOR_XY mBuf[XY(x, y)] = CHSV((uint8_t)((t >> 4) + (x + y) * (255 / (W + H))), 255, 255);
-      break;
-    case MF_SWIRL:
-      FOR_XY {
-        float dx = x - mcx, dy = y - mcy;
-        float d = sqrtf(dx * dx + dy * dy);
-        uint8_t hv = ang8(dy, dx) + (uint8_t)((int)(d * 14.0f)) + (uint8_t)(t >> 4);
-        mBuf[XY(x, y)] = CHSV(hv, 255, 255);
-      }
-      break;
-    case MF_TUNNEL:
-      FOR_XY {
-        float dx = x - mcx, dy = y - mcy;
-        float d = sqrtf(dx * dx + dy * dy);
-        uint8_t v = sin8((uint8_t)((int)(d * 26.0f) - (int)(t >> 2)));
-        mBuf[XY(x, y)] = CHSV((uint8_t)(hue + (int)(d * 9.0f)), 255, v);
-      }
-      break;
-    case MF_RADAR: {
-      uint8_t sweep = (uint8_t)(t >> 3);
-      FOR_XY {
-        float dx = x - mcx, dy = y - mcy;
-        uint8_t diff = (uint8_t)(sweep - ang8(dy, dx));
-        uint8_t v = diff > 127 ? 0 : (uint8_t)(255 - diff * 2);
-        mBuf[XY(x, y)] = CHSV(hue, 255, v);
-      }
-    } break;
-    case MF_NOISE:
-      FOR_XY {
-        uint8_t nz = inoise8(x * 45, y * 45, t >> 3);
-        nz = qsub8(nz, 16); nz = qadd8(nz, scale8(nz, 39));
-        mBuf[XY(x, y)] = ColorFromPalette(RainbowColors_p, (uint8_t)(nz + (t >> 5)), 255);
-      }
-      break;
-    case MF_OCEAN:
-      FOR_XY {
-        uint8_t nz = inoise8(x * 35 + (t >> 4), y * 70, t >> 3);
-        nz = qadd8(qsub8(nz, 20), nz >> 1);
-        mBuf[XY(x, y)] = ColorFromPalette(OceanColors_p, nz, 255);
-      }
-      break;
-    case MF_CHECKER:
-      FOR_XY {
-        bool on = (((x >> 1) + (y >> 1) + (t / 500)) & 1);
-        if (on) mBuf[XY(x, y)] = CHSV((uint8_t)(hue + (t >> 6)), 255, 255);
-        else    mBuf[XY(x, y)] = CHSV((uint8_t)(hue + 128 + (t >> 6)), 255, 110);
-      }
-      break;
-    case MF_BOUNCE: {
-      if (!bbInit) {
-        bbInit = true;
-        bb[0] = random16(W * 10) / 10.0f; bb[1] = random16(H * 10) / 10.0f;
-        bb[2] = random8(2) ? 0.17f : -0.17f; bb[3] = random8(2) ? 0.11f : -0.11f;
-      }
-      fadeToBlackBy(mBuf, N, 45);
-      bb[0] += bb[2] * spd; bb[1] += bb[3] * spd;
-      if (bb[0] < 0)     { bb[0] = 0;     bb[2] = -bb[2]; }
-      if (bb[0] > W - 1) { bb[0] = W - 1; bb[2] = -bb[2]; }
-      if (bb[1] < 0)     { bb[1] = 0;     bb[3] = -bb[3]; }
-      if (bb[1] > H - 1) { bb[1] = H - 1; bb[3] = -bb[3]; }
-      mBuf[XY((int)(bb[0] + 0.5f), (int)(bb[1] + 0.5f))] = CHSV((uint8_t)(t >> 4), 255, 255);
-    } break;
-    case MF_FIREWORKS: {
-      fadeToBlackBy(mBuf, N, 55);
-      if (!fwRocket && t > fwNext) {
-        fwRocket = true;
-        fwx = random16((W - 1) * 10 + 1) / 10.0f; fwy = H - 1;
-        fwvy = -(0.30f + random8() / 1200.0f) * (0.4f + (H / 16.0f) * 0.6f);
-        fwty = 1 + random8(H / 3 + 1); fwhue = random8();
-      }
-      if (fwRocket) {
-        fwy += fwvy * spd;
-        mBuf[XY((int)(fwx + 0.5f), (int)(fwy + 0.5f))] = CHSV(fwhue, 60, 255);
-        if (fwy <= fwty) {
-          fwRocket = false; fwNext = t + random16(600, 1800);
-          uint8_t cnt = 14 + random8(10);
-          for (auto& p : parts) {
-            if (cnt == 0) break;
-            if (p.on) continue;
-            float a = random8() * (TWO_PI / 256.0f), s = 0.06f + random8() / 1400.0f;
-            p.on = true; p.x = fwx; p.y = fwy; p.vx = cosf(a) * s; p.vy = sinf(a) * s;
-            p.life = 1.0f; p.dlife = 0.022f + random8() / 9000.0f; p.hue = fwhue + random8(24);
-            cnt--;
-          }
-        }
-      }
-      for (auto& p : parts) {
-        if (!p.on) continue;
-        p.vy += 0.0035f * spd; p.vx *= 0.985f; p.vy *= 0.985f;
-        p.x += p.vx * spd; p.y += p.vy * spd; p.life -= p.dlife * spd;
-        if (p.life <= 0) { p.on = false; continue; }
-        CRGB c = CHSV(p.hue, 255, 255); c.nscale8((uint8_t)(p.life * 255.0f));
-        mBuf[XY((int)(p.x + 0.5f), (int)(p.y + 0.5f))] += c;
-      }
-    } break;
-    case MF_STARFIELD: {
-      fadeToBlackBy(mBuf, N, 80);
-      starAcc += (W * H) / 380.0f * spd + 0.05f;
-      while (starAcc >= 1.0f) {
-        starAcc -= 1.0f;
-        for (auto& p : parts) {
-          if (p.on) continue;
-          float a = random8() * (TWO_PI / 256.0f), s = 0.015f + random8() / 6000.0f;
-          p.on = true; p.x = mcx; p.y = mcy; p.vx = cosf(a) * s; p.vy = sinf(a) * s;
-          break;
-        }
-      }
-      const float acc = 1.0f + 0.045f * spd;
-      for (auto& p : parts) {
-        if (!p.on) continue;
-        p.vx *= acc; p.vy *= acc;
-        p.x += p.vx * spd; p.y += p.vy * spd;
-        if (p.x < -0.5f || p.x > W - 0.5f || p.y < -0.5f || p.y > H - 0.5f) { p.on = false; continue; }
-        float dd = fabsf(p.x - mcx) + fabsf(p.y - mcy);
-        float b = 50.0f + dd * 40.0f; if (b > 255.0f) b = 255.0f;
-        CRGB c = CHSV(150, 80, (uint8_t)b);
-        mBuf[XY((int)(p.x + 0.5f), (int)(p.y + 0.5f))] += c;
-      }
-    } break;
-    case MF_EQ: {
-      fill_solid(mBuf, N, CRGB::Black);
-      for (uint8_t x = 0; x < W; x++) {
-        int nz = (int)inoise8(x * 70, t >> 2) - 40; if (nz < 0) nz = 0;
-        float target = nz * H / 170.0f; if (target > H) target = H;
-        hbuf[x] += (target - hbuf[x]) * 0.35f;
-        if (hbuf[x] > hbuf[16 + x]) hbuf[16 + x] = hbuf[x];
-        else { hbuf[16 + x] -= 0.07f; if (hbuf[16 + x] < 0) hbuf[16 + x] = 0; }
-        int bh = (int)(hbuf[x] + 0.5f);
-        for (int yy = 0; yy < bh; yy++) mBuf[XY(x, H - 1 - yy)] = CHSV((uint8_t)(96 - yy * 96 / H), 255, 255);
-        int pk = (int)(hbuf[16 + x] + 0.5f);
-        if (pk > 0 && pk <= H) mBuf[XY(x, H - pk)] = CRGB(255, 255, 255);
-      }
-    } break;
-    case MF_HEART: {
-      float sc = 1.5f - 0.22f * (0.5f + 0.5f * sinf(t * 0.0065f));
-      FOR_XY {
-        float nx = (x - mcx) / (W * 0.5f) * sc, ny = (mcy - y) / (H * 0.5f) * sc + 0.12f;
-        float a = nx * nx + ny * ny - 1.0f;
-        float v = a * a * a - nx * nx * ny * ny * ny;
-        if (v <= 0) {
-          float dpt = -v * 4.0f; if (dpt > 1.0f) dpt = 1.0f;
-          mBuf[XY(x, y)] = CHSV(250, 255, (uint8_t)(140.0f + dpt * 115.0f));
-        } else mBuf[XY(x, y)] = CRGB(0, 0, 0);
-      }
-    } break;
-    case MF_SINEWAVE: {
-      fadeToBlackBy(mBuf, N, 65);
-      for (uint8_t x = 0; x < W; x++) {
-        float s = sinf(x * 0.6f + t * 0.005f);
-        int y1 = (int)(mcy + s * (H - 1) * 0.42f + 0.5f), y2 = (int)(mcy - s * (H - 1) * 0.42f + 0.5f);
-        CRGB c1 = CHSV((uint8_t)(hue + x * 6 + (t >> 5)), 255, 255);
-        CRGB c2 = CHSV((uint8_t)(hue + 128 + x * 6 + (t >> 5)), 255, 255);
-        mBuf[XY(x, y1)] += c1; mBuf[XY(x, y2)] += c2;
-      }
-    } break;
-    case MF_ORBITS: {
-      fadeToBlackBy(mBuf, N, 55);
-      float rmax = ((W < H ? W : H) - 1) / 2.0f;
-      for (uint8_t k = 0; k < 4; k++) {
-        float a = t * 0.0035f * (k + 1) * ((k & 1) ? -1.0f : 1.0f) + k * 1.7f, r = rmax * (0.3f + 0.23f * k);
-        CRGB c = CHSV((uint8_t)(hue + k * 55 + (t >> 5)), 255, 255);
-        mBuf[XY((int)(mcx + cosf(a) * r + 0.5f), (int)(mcy + sinf(a) * r + 0.5f))] += c;
-      }
-    } break;
-    case MF_AURORA:
-      FOR_XY {
-        uint8_t nz = inoise8(x * 35, t >> 3);
-        float top = H * (0.1f + 0.6f * nz / 255.0f);
-        float d = y - top;
-        if (d < 0) { mBuf[XY(x, y)] = CRGB(0, 0, 0); continue; }
-        float b = 1.0f - d / (H * 0.55f);
-        if (b < 0) b = 0;
-        uint8_t sh = inoise8(x * 25 + 3000, y * 45, t >> 2);
-        uint8_t v = scale8((uint8_t)(b * b * 255.0f), qadd8(sh, 70));
-        mBuf[XY(x, y)] = CHSV((uint8_t)(96 + (int)(d * 7.0f)), 255, v);
-      }
-      break;
-    case MF_METABALLS: {
-      float bx[3], by[3], rr = (W < H ? W : H) * 0.22f;
-      rr *= rr;
-      for (uint8_t k = 0; k < 3; k++) {
-        bx[k] = mcx + cosf(t * 0.0021f * (k + 1) + k * 2.1f) * (W * 0.33f);
-        by[k] = mcy + sinf(t * 0.0017f * (k + 2) + k) * (H * 0.33f);
-      }
-      FOR_XY {
-        float f = 0;
-        for (uint8_t k = 0; k < 3; k++) {
-          float dx = x - bx[k], dy = y - by[k];
-          f += rr / (dx * dx + dy * dy + 0.6f);
-        }
-        float br = (f - 0.35f) * 300.0f;
-        if (br < 0) br = 0;
-        if (br > 255) br = 255;
-        if (f > 3.0f) f = 3.0f;
-        mBuf[XY(x, y)] = ColorFromPalette(PartyColors_p, (uint8_t)(f * 45.0f + (t >> 6)), (uint8_t)br);
-      }
-    } break;
-    case MF_FIREFLIES: {
-      fadeToBlackBy(mBuf, N, 50);
-      uint8_t want = 3 + (W * H) / 20, have = 0;
-      for (auto& p : parts) if (p.on) have++;
-      if (have < want && random8() < 40) {
-        for (auto& p : parts) {
-          if (p.on) continue;
-          p.on = true; p.x = random16(W * 100) / 100.0f; p.y = random16(H * 100) / 100.0f;
-          p.vx = ((int)random8() - 128) / 3000.0f; p.vy = ((int)random8() - 128) / 3000.0f;
-          p.life = 0; p.dlife = 0.006f + random8() / 20000.0f; p.hue = 55 + random8(25);
-          break;
-        }
-      }
-      for (auto& p : parts) {
-        if (!p.on) continue;
-        p.x += p.vx * spd; p.y += p.vy * spd;
-        if (p.x < 0) p.x += W;
-        if (p.x >= W) p.x -= W;
-        if (p.y < 0) p.y += H;
-        if (p.y >= H) p.y -= H;
-        p.life += p.dlife * spd;
-        if (p.life >= 1.0f) { p.on = false; continue; }
-        CRGB c = CHSV(p.hue, 220, (uint8_t)(255.0f * sinf(p.life * 3.14159f)));
-        mBuf[XY((int)p.x, (int)p.y)] += c;
-      }
-    } break;
-
-    case MF_STATIC: fill_solid(mBuf, N, CHSV(hue, 255, 255)); break;
-
-    case MF_TEXT: {                                      // scrolling text from the setup page
-      char txt[96] = "", song[66] = "";
-      portENTER_CRITICAL(&mediaMux); strlcpy(song, media.title, sizeof song); portEXIT_CRITICAL(&mediaMux);
-      for (const char* p = matText; *p && strlen(txt) < sizeof txt - 9; ) {
-        if (!strncmp(p, "{time}", 6)) {
-          char tb[8] = "--:--";
-          if (timeValid()) { time_t tt = time(nullptr); struct tm lt; localtime_r(&tt, &lt); strftime(tb, sizeof tb, cCfg.h24 ? "%H:%M" : "%I:%M", &lt); }
-          strlcat(txt, tb, sizeof txt); p += 6;
-        } else if (!strncmp(p, "{song}", 6)) { strlcat(txt, song[0] ? song : "-", sizeof txt); p += 6; }
-        else { size_t l = strlen(txt); txt[l] = *p++; txt[l + 1] = 0; }
-      }
-      fill_solid(mBuf, N, CRGB::Black);
-      const int w = textWidth(txt), y0 = (H - 8) / 2;
-      const int x = w <= W && !strstr(matText, "{song}") ? (W - w) / 2 : textScroll(millis(), w, W);
-      drawText(txt, x, y0, W, H, (uint8_t)(hue + (t >> 5)), true);
-    } break;
-
-    case MF_DAY: {                                       // colour of the time of day, like a sky
-      int m = 0; CRGB c = dayColor(&m);
-      FOR_XY { CRGB p = c; p.nscale8(255 - y * 90 / H); mBuf[XY(x, y)] = p; }
-      if (m < 360 || m > 1260) {                          // night: a few twinkling stars
-        for (uint8_t k = 0; k < 4; k++) { uint32_t hsh = (k + 1) * 2654435761u; uint8_t sx = (hsh >> 8) % W, sy = (hsh >> 16) % max(1, H / 2);
-          if (((t / 300) + k) % 5) mBuf[XY(sx, sy)] = CRGB(160, 160, 120); }
-      }
-    } break;
-
-    case MF_TIMER: {                                     // the timer / stopwatch (timer button)
-      fill_solid(mBuf, N, CRGB::Black);
-      const uint8_t st = timerState;
-      const bool sw = swMode; const uint8_t sws = swState;
-      if (!sw && st == T_ALARM) { const bool on = (millis() / 250) & 1; fill_solid(mBuf, N, on ? CRGB(255, 0, 0) : CRGB(40, 0, 0)); }
-      const int32_t rem = timerRemaining();
-      const uint32_t el = sw ? swElapsed() : 0;
-      const int secs = sw ? (int)(el / 1000) : (rem + 999) / 1000, mm = (secs / 60) % 100, ss = secs % 60;
-      CRGB col;
-      const uint32_t tot = timerTotalMs ? timerTotalMs : 1;
-      if (sw) col = sws == SW_RUN ? CRGB(0, 200, 255) : sws == SW_PAUSE ? (((millis() / 400) & 1) ? CRGB(0, 200, 255) : CRGB(0, 70, 90))
-                                                                    : CRGB(40, 40, 40);   // stopwatch: cyan, blinking when paused
-      else if (st == T_IDLE) col = CRGB(40, 40, 40);
-      else if (st == T_SET)  col = ((millis() / 400) & 1) ? CRGB(255, 140, 0) : CRGB(120, 60, 0);   // blinking while setting
-      else if (st == T_RUN)  col = CHSV((uint8_t)(96 * (uint32_t)rem / tot), 255, 255);   // green -> red
-      else                   col = CRGB::White;
-      auto bar = [&](int row) {                           // timer: each LED = a slice of the time left. stopwatch: the seconds of this minute
-        if (row < 0 || row >= H) return;
-        if (sw ? sws == SW_IDLE : st != T_RUN) return;
-        const float f = sw ? (float)(el % 60000) * W / 60000.0f : (float)rem * W / (float)tot;
-        for (int x = 0; x < W; x++) {
-          float part = f - x;
-          if (part <= 0) continue;
-          if (part > 1) part = 1;
-          CRGB c = col; c.nscale8((uint8_t)(20 + part * 100));   // never fully on (at most about 45 %)
-          mBuf[XY(x, row)] = c;
-        }
-      };
-      if (H >= 12) {                                      // minutes on top, seconds below, progress bar at the bottom
-        int x0 = (W - 7) / 2;
-        drawDigit(mm / 10, x0, 1, col, W, H); drawDigit(mm % 10, x0 + 4, 1, col, W, H);
-        drawDigit(ss / 10, x0, 7, col, W, H); drawDigit(ss % 10, x0 + 4, 7, col, W, H);
-        bar(H - 1);
-      } else if (W >= 13 && mm < 10) {                     // one line: m:ss
-        int x = (W - 13) / 2, y = (H - 5) / 2;
-        x += drawDigit(mm, x, y, col, W, H) + 1; x += drawDigit(10, x, y, col, W, H) + 1;
-        x += drawDigit(ss / 10, x, y, col, W, H) + 1; drawDigit(ss % 10, x, y, col, W, H);
-        bar(H - 1);
-      } else {                                            // small matrix: minutes (or seconds in the last minute)
-        int v = mm ? mm : ss, x = (W - 7) / 2, y = (H - 5) / 2;
-        drawDigit(v / 10 % 10, x, y, col, W, H); drawDigit(v % 10, x + 4, y, col, W, H);
-        bar(H - 1);                                       // on 8x8: the bottom row below the digits
-      }
-    } break;
-
-    case MF_JOY: {                                       // a light that follows the joystick
-      fadeToBlackBy(mBuf, N, 40);
-      int x = (int)((gStickX + 1.0f) * 0.5f * (W - 1) + 0.5f), y = (int)((gStickY + 1.0f) * 0.5f * (H - 1) + 0.5f);
-      CRGB c = CHSV((uint8_t)(hue + (t >> 4)), 230, 255);
-      mBuf[XY(x, y)] = c;
-      CRGB d = c; d.nscale8(90);
-      mBuf[XY(x + 1, y)] += d; mBuf[XY(x - 1, y)] += d; mBuf[XY(x, y + 1)] += d; mBuf[XY(x, y - 1)] += d;
-    } break;
-
-    default:
-      if (isWledMat(fx)) wfx::wfxFrame(1, wfx::WFX2D[fx - MF_WLED], mBuf, N, W, H, XY, mCfg.speed, mCfg.hue, millis());
-      else if (isGifMat(fx)) gifDraw(fx - MF_GIF0, W, H, (uint32_t)((uint64_t)t * 8 / 9));   // t runs at (speed+16)/128, a GIF should play at its own speed at the default
-      else fill_solid(mBuf, N, CRGB::Black);
-      break;
-  }
-}
-
 // Night mode: brightness scale for the LEDs (255 = day). Checked every 2 s.
 static uint8_t nightScale() {
   static uint32_t last = 0; static uint8_t v = 255;
@@ -2858,16 +2105,15 @@ static bool stripStatus(CRGB* b, uint16_t n) {
 }
 
 static void renderFrame(uint32_t dt) {
-  static uint8_t lastSFx = 255, lastMFx = 255;
-  static bool sWasOff = false, mWasOff = false;
+  static uint8_t lastSFx = 255;
+  static bool sWasOff = false;
   static uint8_t dimLvl = 255;
   sT += (dt * (sCfg.speed + 16u)) >> 7;
-  mT += (dt * (mCfg.speed + 16u)) >> 7;
   const bool conn = hid && hid->isConnected();
   const uint8_t fl = flashLevel;
-  const bool sOff = stripOff, mOff = matOff;
+  const bool sOff = stripOff;
   const bool pv = pvUntil && (int32_t)(millis() - pvUntil) < 0;   // the setup page shows an effect live
-  const bool pvs = cfgMode && pv && pvS >= 0, pvm = cfgMode && pv && pvM >= 0;
+  const bool pvs = cfgMode && pv && pvS >= 0;
 
   // ---- idle dimming: fade down slowly after DIM_AFTER_MS, come back quickly on any use
   uint8_t target = (cfgMode || forceWhite || timerState != T_IDLE || swState != SW_IDLE || idleMs() < (int32_t)DIM_AFTER_MS) ? 255 : DIM_LEVEL;
@@ -2877,7 +2123,6 @@ static void renderFrame(uint32_t dt) {
   const uint8_t ns = nightScale(); nightNow = ns;      // night mode
   uint8_t sB = scale8(scale8(scale8(scale8(sCfg.bright, dimLvl), bs), ns), scale8(potAll, potStrip)); if (!sB) sB = 1;
   uint8_t sB2 = scale8(scale8(scale8(scale8(sCfg.bright2, dimLvl), bs), ns), scale8(potAll, potStrip)); if (!sB2) sB2 = 1;
-  uint8_t mB = scale8(scale8(scale8(scale8(mCfg.bright, dimLvl), bs), ns), scale8(potAll, potMat));   if (!mB) mB = 1;
 
   // ---- strips: one effect canvas as long as the longer strip; strip 1 (up) may show a status instead (song / timer / stopwatch)
   const uint16_t nA = sCfg.count, nB = sCfg.count2, n = max(nA, nB);
@@ -2904,29 +2149,10 @@ static void renderFrame(uint32_t dt) {
     if (fl && !sOff) nblend(s2Out[i], sw2, fl);
   }
 
-  // ---- matrix
-  if (matOn) {
-    uint8_t W = mCfg.w, H = mCfg.h; uint16_t N = W * H;
-    if (forceWhite)   fill_solid(mBuf, N, CRGB::White);
-    else if (cfgMode && !pvm) fill_solid(mBuf, N, CHSV(25, 255, tbeat(millis(), 45, 30, 255)));
-    else if (mOff)    { fill_solid(mBuf, N, CRGB(0, 0, 0)); mWasOff = true; }
-    else {
-      uint8_t fx = pvm ? (uint8_t)pvM : curMFx;
-      if (fx != lastMFx || mWasOff) { lastMFx = fx; mWasOff = false; resetMat();
-        if (isWledMat(fx)) wfx::wfxSelect(1, wfx::WFX2D[fx - MF_WLED]); else wfx::gSegs[1].resetRuntime(); }
-      matFx(fx, W, H, N);
-    }
-    CRGB mw = CRGB::White; mw.nscale8_video(mB);
-    for (uint16_t i = 0; i < N; i++) {
-      mOut[i] = mBuf[i]; mOut[i].nscale8_video(mB);
-      if (fl && !mOff) nblend(mOut[i], mw, fl);
-    }
-  }
-  // ---- about to sleep: strip and matrix flash amber twice a second (at full brightness, not dimmed)
+  // ---- about to sleep: strip flashes amber twice a second (at full brightness, not dimmed)
   if (!cfgMode && !forceWhite && sleepAllowed() && idleMs() > (int32_t)(sleepAfterMs() - WARN_MS)) {
     const bool on = (millis() / 250) & 1;
     if (!sOff) { CRGB c = on ? CRGB(CHSV(25, 255, 255)) : CRGB(0, 0, 0); CRGB c2 = c; c.nscale8_video(sCfg.bright); c2.nscale8_video(sCfg.bright2); fill_solid(sOut, nA, c); fill_solid(s2Out, nB, c2); }
-    if (matOn && !mOff) { CRGB c = on ? CRGB(CHSV(25, 255, 255)) : CRGB(0, 0, 0); c.nscale8_video(mCfg.bright); fill_solid(mOut, mCfg.w * mCfg.h, c); }
   }
   const int8_t bp = batPct;
   if (!cfgMode && bp >= 0 && bp <= 10) {                // low battery: red flashes (3 s at first, then every 30 s)
@@ -2936,14 +2162,12 @@ static void renderFrame(uint32_t dt) {
       CRGB c = on ? CRGB(255, 0, 0) : CRGB(0, 0, 0);
       CRGB cs = c; cs.nscale8_video(max<uint8_t>(sCfg.bright, 80)); fill_solid(sOut, nA, cs);
       CRGB cs2 = c; cs2.nscale8_video(max<uint8_t>(sCfg.bright2, 80)); fill_solid(s2Out, nB, cs2);
-      if (matOn && !mOff) { CRGB cm = c; cm.nscale8_video(mCfg.bright); fill_solid(mOut, mCfg.w * mCfg.h, cm); }
     }
   }
   if (timerState == T_ALARM && !cfgMode) {              // time is up: strip (and matrix) flash red
     const bool on = (millis() / 250) & 1;
     CRGB c = on ? CRGB(255, 0, 0) : CRGB(0, 0, 0);
     CRGB cs = c; cs.nscale8_video(max<uint8_t>(sCfg.bright, 80)); fill_solid(sOut, nA, cs);     // strip 1 only: strip 2 never shows the timer
-    if (matOn && curMFx != MF_TIMER) { CRGB cm = c; cm.nscale8_video(mCfg.bright); fill_solid(mOut, mCfg.w * mCfg.h, cm); }
   }
   if (fl) flashLevel = scale8(fl, 180);                 // key flash fade: lower = faster (was 225)
   FastLED.show();
@@ -2992,7 +2216,7 @@ static void oledBegin() {
 // The ESP32 keeps the time through deep sleep and restarts, so it only reconnects when the time is
 // unknown or more than CLOCK_RESYNC_S old. After a failed try it waits CLOCK_RETRY_FAIL_S.
 static bool clockWanted() {                              // the time is needed for the clock, day colour or {time}
-  return cCfg.night || (cCfg.on && (oHome == HOME_CLOCK || curSFx == SF_DAY || (matOn && (curMFx == MF_DAY || (curMFx == MF_TEXT && strstr(matText, "{time}"))))));
+  return cCfg.night || (cCfg.on && (oHome == HOME_CLOCK || curSFx == SF_DAY));
 }
 
 static volatile bool ckBusy = false;                     // getting the time right now (in the background)
@@ -3417,17 +2641,15 @@ static void oledTick() {
       uint8_t page = ((int32_t)(fxPopupUntil - now) > 0) ? 1 : (uint8_t)oledPage;
       bool conn = hid && hid->isConnected();
       const char* sn = stripOff ? "OFF" : stripFxName(curSFx);
-      const char* mn = !matOn ? "(none)" : matOff ? "OFF" : matFxName(curMFx);
       switch (page) {
         case 0:
           snprintf(L[1], 13, "%.12s", deviceName.c_str());
           snprintf(L[2], 13, "%s", cfgMode ? "CONFIG MODE" : !conn ? "Waiting..." : profile ? "PC mode" : "iPad mode");
           if (cfgMode) snprintf(L[3], 13, "192.168.4.1");
-          else { snprintf(L[3], 13, "S:%.10s", sn); snprintf(L[4], 13, "M:%.10s", mn); }
+          else snprintf(L[3], 13, "S:%.10s", sn);
           break;
         case 1:
           snprintf(L[1], 13, "STRIP FX");  snprintf(L[2], 13, "%.12s", sn);
-          snprintf(L[3], 13, "MATRIX FX"); snprintf(L[4], 13, "%.12s", mn);
           if (rjFx != 254 && (int32_t)(now - rjLast) < 15000) {     // wireless stick on: its effect too
             const uint8_t f = rjFx;
             snprintf(L[6], 13, "STICK FX");
@@ -3530,7 +2752,6 @@ static void fxTask(void*) {
     if (goSleep) {
       fill_solid(sOut, MAX_STRIP, CRGB::Black);
       fill_solid(s2Out, MAX_STRIP, CRGB::Black);
-      fill_solid(mOut, MAX_MAT, CRGB::Black);
       FastLED.show();
 #if USE_OLED
       oled.setPowerSave(1);
@@ -3548,7 +2769,6 @@ static void fxTask(void*) {
 // ============================ Config: validate / apply / store ============================
 static bool pinAllowed(int p) {
   if (PIN_STRIP_PWR >= 0 && p == PIN_STRIP_PWR) return false;
-  if (PIN_MAT_PWR >= 0 && p == PIN_MAT_PWR) return false;
   for (uint8_t a : ALLOWED_PINS) if (a == p) return true;
   return false;
 }
@@ -3572,8 +2792,6 @@ static bool validateConfig(JsonDocument& d, String& err) {
   if (lc < 1 || lc > MAX_STRIP)   { err = "LED strip: 1-256 LEDs"; return false; }
   int lc2 = d["led"]["count2"] | 0;
   if (lc2 < 0 || lc2 > MAX_STRIP) { err = "LED strip 2: 0-256 LEDs"; return false; }
-  int mw = d["matrix"]["w"] | 0, mh = d["matrix"]["h"] | 0;
-  if (mw < 0 || mh < 0 || mw > MAX_W || mh > MAX_H) { err = "Matrix: max 16x16"; return false; }
   if (strlen(d["clock"]["ssid"] | "") > 32) { err = "Wi-Fi name: max 32 characters"; return false; }
   if (strlen(d["clock"]["pass"] | "") > 64) { err = "Wi-Fi password: max 64 characters"; return false; }
   if (strlen(d["clock"]["tz"] | "") > 47)   { err = "Timezone: max 47 characters"; return false; }
@@ -3592,7 +2810,7 @@ static bool validateConfig(JsonDocument& d, String& err) {
       if (sw >= 0 && !claimPin(used, sw, err)) return false;
     } else if (t == "pot") {
       if (!claimPin(used, c["pin"] | -1, err, true)) return false;
-      { String bt = c["bt"] | "actions"; if (bt != "actions" && bt != "all" && bt != "strip" && bt != "matrix" && bt != "oled") { err = "Pot: unknown 'controls' value"; return false; } }
+      { String bt = c["bt"] | "actions"; if (bt != "actions" && bt != "all" && bt != "strip" && bt != "oled") { err = "Pot: unknown 'controls' value"; return false; } }
     } else if (t == "joystick") {
       if (!claimPin(used, c["x"] | -1, err, true)) return false;
       if (!claimPin(used, c["y"] | -1, err, true)) return false;
@@ -3610,7 +2828,7 @@ static bool validateConfig(JsonDocument& d, String& err) {
 static void clearComponents() {
   for (uint8_t i = 0; i < ncomps; i++) { delete comps[i]; comps[i] = nullptr; }
   ncomps = 0;
-  potAll = potStrip = potMat = potOled = 255;
+  potAll = potStrip = potOled = 255;
 }
 
 static uint8_t findFx(const char* (*nameOf)(uint8_t), uint8_t n, const String& s) {
@@ -3635,22 +2853,6 @@ static void applyConfig(JsonDocument& d) {
   sCfg.hue = (uint8_t)(int)(l["hue"] | 160);
   sCfg.speed = constrain((int)(l["speed"] | 128), 0, 255);
   curSFx = findFx(stripFxName, N_STRIP_FX, String(l["fx"] | "breathe"));
-
-  JsonObject m = d["matrix"];
-  mCfg.w = constrain((int)(m["w"] | 0), 0, (int)MAX_W);
-  mCfg.h = constrain((int)(m["h"] | 0), 0, (int)MAX_H);
-  mCfg.bright = constrain((int)(m["bright"] | 40), 5, 255);
-  mCfg.hue = (uint8_t)(int)(m["hue"] | 96);
-  mCfg.speed = constrain((int)(m["speed"] | 128), 0, 255);
-  mCfg.serp = (int)(m["serp"] | 1) != 0;
-  mCfg.vert = (int)(m["vert"] | 0) != 0;
-  mCfg.flipX = (int)(m["flipX"] | 0) != 0;
-  mCfg.flipY = (int)(m["flipY"] | 0) != 0;
-  strlcpy(matText, m["text"] | "MacroPad", sizeof matText);
-  matTextSpeed = constrain((int)(m["tspeed"] | 3), 1, 10);
-  matOn = mCfg.w > 0 && mCfg.h > 0;
-  gifNamesLoad();
-  curMFx = findFx(matFxName, N_MAT_FX, String(m["fx"] | "plasma"));
 
   JsonObject o = d["oled"];
   oCfg.on = (int)(o["on"] | 1) != 0;
@@ -3711,7 +2913,7 @@ static void applyConfig(JsonDocument& d) {
       addWake(sw);
     } else if (t == "pot") {
       const String bt = String(c["bt"] | "actions");
-      const uint8_t btn = bt == "all" ? 1 : bt == "strip" ? 2 : bt == "matrix" ? 3 : bt == "oled" ? 4 : 0;
+      const uint8_t btn = bt == "all" ? 1 : bt == "strip" ? 2  : bt == "oled" ? 4 : 0;
       comps[ncomps++] = new Pot(c["pin"].as<int>(), c["steps"] | 32,
                                 parsePair(c["up"] | ""), parsePair(c["down"] | ""), btn, (int)(c["inv"] | 0) != 0);
     } else if (t == "joystick" || t == "remotejoy") {
@@ -3773,7 +2975,7 @@ textarea{width:100%;box-sizing:border-box;min-height:120px;background:#26262c;co
 </style></head><body>
 <h2>MacroPad Setup</h2><div id=app>Loading...</div>
 <script>
-let cfg={},FX={strip:[],matrix:[]},FAVS={s:'',m:'',k:''},FOPEN={};
+let cfg={},FX={strip:[]},FAVS={s:'',m:'',k:''},FOPEN={};
 const esc=v=>String(v??'').replace(/"/g,'&quot;');
 const fld=(l,p,v,n,x='')=>`<label>${l}<input data-p="${p}" ${n?'data-n=1 type=number':''} value="${esc(v)}" ${x}></label>`;
 const sel=(l,p,v,o,n)=>`<label>${l}<select data-p="${p}" ${n?'data-n=1':''}>${o.map(q=>{const a=Array.isArray(q)?q:[q,q];return `<option value="${a[0]}" ${a[0]==v?'selected':''}>${a[1]}</option>`}).join('')}</select></label>`;
@@ -3783,7 +2985,7 @@ const PRE=[
 ['Media',[['Play / Pause','play'],['Next track','next'],['Previous track','prev'],['Stop','stop'],['Mute','mute'],['Volume +','volup'],['Volume -','voldown'],['Fast forward','media:ff'],['Rewind','media:rew']]],
 ['Keys',[['Enter','enter'],['Escape','esc'],['Tab','tab'],['Space','space'],['Backspace','backspace'],['Delete','delete'],['Up','up'],['Down','down'],['Left','left'],['Right','right'],['Page up','pageup'],['Page down','pagedown'],['F5','key:f5']]],
 ['Mouse',[['Left click','click'],['Right click','rightclick'],['Middle click','middleclick'],['Double click','doubleclick'],['Scroll up','scrollup'],['Scroll down','scrolldown']]],
-['LED strip / matrix / OLED',[['Strip: next effect','led:next'],['Strip: previous effect','led:prev'],['Strip: on / off','led:toggle'],['Matrix: next effect','mat:next'],['Matrix: previous effect','mat:prev'],['Matrix: on / off','mat:toggle'],['OLED: next page','oled:next'],['OLED: next main screen (clock / animations)','oled:main'],['OLED: on / off','oled:toggle']]],
+['LED strip / OLED',[['Strip: next effect','led:next'],['Strip: previous effect','led:prev'],['Strip: on / off','led:toggle'],['OLED: next page','oled:next'],['OLED: next main screen (clock / animations)','oled:main'],['OLED: on / off','oled:toggle']]],
 ['iPad / PC mode',[['Switch iPad / PC mode','profile:toggle'],['iPad mode','profile:ipad'],['PC mode','profile:pc']]],
 ['Text and pauses',[['Type text (edit after text:)','text:Hello'],['Pause 0.2 s (for macros)','wait:200']]],
 ['Macro examples',[['Copy all','selectall, copy'],['Copy, switch app, paste','copy, wait:200, appswitch, wait:400, paste'],['Play and skip','play, wait:500, next']]]];
@@ -3794,7 +2996,7 @@ const MODS=['ctrl','control','shift','alt','opt','option','gui','cmd','win','met
 const KN=['enter','esc','backspace','tab','space','minus','equal','lbracket','rbracket','backslash','semicolon','quote','grave','comma','period','slash','capslock','printscreen','insert','home','pgup','delete','end','pgdn','right','left','down','up','plus'];
 const MEDIA=['next','prev','stop','playpause','mute','volup','voldown','home','osk','search','brightup','brightdown','ff','rew','lock','back'];
 const MOUSE=['left','right','middle','scrollup','scrolldown','double'];
-const LOCAL=['led:next','led:prev','led:toggle','mat:next','mat:prev','mat:toggle','oled:next','oled:toggle','oled:main','profile:toggle','profile:ipad','profile:pc'];
+const LOCAL=['led:next','led:prev','led:toggle','oled:next','oled:toggle','oled:main','profile:toggle','profile:ipad','profile:pc'];
 function lev(a,b){const d=[];for(let i=0;i<=a.length;i++){d[i]=[i];for(let j=1;j<=b.length;j++)d[i][j]=i?Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1)):j;}return d[a.length][b.length];}
 function near(w,list){let best='',bd=9;for(const x of list){const v=lev(w,x);if(v<bd){bd=v;best=x;}}return bd<=(w.length>=6?3:2)?' (did you mean '+best+'?)':'';}
 function stepStart(t){t=t.trim().toLowerCase();if(/^(key|media|mouse|text|wait|led|mat|oled|profile):/.test(t))return true;const e=t.indexOf(',');return (FX.alias||[]).includes((e<0?t:t.slice(0,e)).trim());}
@@ -3821,7 +3023,7 @@ document.addEventListener('input',e=>{
     setp(pk,v);if(f)f.value=v;t.selectedIndex=0;upErr(pk,v);return;}
   const p=t.dataset.p;if(!p)return;
   setp(p,t.dataset.n?Number(t.value):t.value);
-  if(p=='led.fx')favPv('s',FX.strip.indexOf(t.value));else if(p=='matrix.fx')favPv('m',FX.matrix.indexOf(t.value));else if(/lfx$/.test(p)&&Number(t.value)<255)favPv('k',Number(t.value));
+  if(p=='led.fx')favPv('s',FX.strip.indexOf(t.value));else if(/lfx$/.test(p)&&Number(t.value)<255)favPv('k',Number(t.value));
   if(t.dataset.act)upErr(p,t.value);
 });
 const yn=[[0,'No'],[1,'Yes']];
@@ -3839,135 +3041,14 @@ function favBox(k,title,names){const n=names.length;
   <small>Tick the ones the button should step through (nothing ticked = all of them). Tap a name to see it on the LEDs now.</small>
   <button type=button onclick="favClear('${k}')">Untick all</button>
   ${names.map((nm,i)=>`<div class=fv><input type=checkbox style="width:auto" ${fbit(FAVS[k],i)?'checked':''} onchange="favTick('${k}',${i},this.checked,${n})"><a onclick="favPv('${k}',${i})">${esc(nm)}</a></div>`).join('')}</details>`}
-function gxLzw(minCode,data,total){
-  const clear=1<<minCode,eoi=clear+1;let size=minCode+1,next=eoi+1,mask=(1<<size)-1;
-  const prefix=new Int16Array(4096),suffix=new Uint8Array(4096),stack=new Uint8Array(4097);
-  const out=new Uint8Array(total);let o=0,bits=0,nb=0,di=0,old=-1,first=0;
-  for(let i=0;i<clear;i++)suffix[i]=i;
-  while(o<total){
-    while(nb<size&&di<data.length){bits|=data[di++]<<nb;nb+=8}
-    if(nb<size)break;
-    let code=bits&mask;bits>>=size;nb-=size;
-    if(code===clear){size=minCode+1;next=eoi+1;mask=(1<<size)-1;old=-1;continue}
-    if(code===eoi)break;
-    if(old===-1){out[o++]=suffix[code];old=code;first=code;continue}
-    const inc=code;let sp=0;
-    if(code>=next){stack[sp++]=first;code=old}
-    while(code>=clear){stack[sp++]=suffix[code];code=prefix[code]}
-    first=suffix[code];stack[sp++]=first;
-    if(next<4096){prefix[next]=old;suffix[next]=first;next++;if((next&mask)===0&&next<4096){size++;mask=(1<<size)-1}}
-    old=inc;
-    while(sp>0&&o<total)out[o++]=stack[--sp];
-  }
-  return out;
-}
-function gxDecode(u8){
-  let p=0;const rd=()=>u8[p++],r16=()=>{const v=u8[p]|(u8[p+1]<<8);p+=2;return v};
-  if(u8.length<13||String.fromCharCode(u8[0],u8[1],u8[2])!=='GIF')throw new Error('This is not a GIF file');
-  p=6;const W=r16(),H=r16(),fl=rd();rd();rd();
-  let gct=null;if(fl&128){const n=2<<(fl&7);gct=u8.subarray(p,p+n*3);p+=n*3}
-  const frames=[],cv=new Uint8ClampedArray(W*H*4);let delay=100,tr=-1,disp=0;
-  while(p<u8.length){
-    const b=rd();
-    if(b===0x21){
-      const lab=rd();
-      if(lab===0xF9){rd();const f=rd();delay=r16()*10;const ti=rd();tr=(f&1)?ti:-1;disp=(f>>2)&7;rd()}
-      else{let s;while((s=rd()))p+=s}
-    }else if(b===0x2C){
-      const x0=r16(),y0=r16(),w=r16(),h=r16(),f=rd();
-      let ct=gct;if(f&128){const n=2<<(f&7);ct=u8.subarray(p,p+n*3);p+=n*3}
-      if(!ct)throw new Error('GIF has no colours');
-      const mc=rd(),parts=[];let s,tot=0;
-      while((s=rd())){parts.push(u8.subarray(p,p+s));p+=s;tot+=s}
-      const data=new Uint8Array(tot);let q=0;for(const a of parts){data.set(a,q);q+=a.length}
-      const idx=gxLzw(mc,data,w*h);
-      const prev=disp===3?cv.slice():null;
-      const rows=[];
-      if(f&64){for(const [st,sp] of [[0,8],[4,8],[2,4],[1,2]])for(let y=st;y<h;y+=sp)rows.push(y)}else for(let y=0;y<h;y++)rows.push(y);
-      for(let r=0;r<h;r++){
-        const y=rows[r]+y0;if(y>=H)continue;
-        for(let x=0;x<w;x++){
-          const xx=x+x0;if(xx>=W)continue;
-          const c=idx[r*w+x];if(c===tr)continue;
-          const o=(y*W+xx)*4;cv[o]=ct[c*3];cv[o+1]=ct[c*3+1];cv[o+2]=ct[c*3+2];cv[o+3]=255;
-        }
-      }
-      frames.push({rgba:cv.slice(),delay:delay<20?100:delay});
-      if(disp===2){for(let y=y0;y<Math.min(H,y0+h);y++)for(let x=x0;x<Math.min(W,x0+w);x++){const o=(y*W+x)*4;cv[o]=cv[o+1]=cv[o+2]=cv[o+3]=0}}
-      else if(disp===3&&prev)cv.set(prev);
-      delay=100;tr=-1;disp=0;
-    }else if(b===0x3B)break;
-    else if(b===undefined)break;
-  }
-  if(!frames.length)throw new Error('No pictures found in this GIF');
-  return {W,H,frames};
-}
-function gxPack(g,w,h){
-  const sc=Math.min(w/g.W,h/g.H),dw=Math.max(1,Math.round(g.W*sc)),dh=Math.max(1,Math.round(g.H*sc));
-  const ox=Math.floor((w-dw)/2),oy=Math.floor((h-dh)/2),per=2+w*h*3;
-  const maxF=Math.max(1,Math.min(64,Math.floor(100000/per)));
-  let fr=g.frames;
-  if(fr.length>maxF){const out=[];for(let i=0;i<maxF;i++){const a=Math.floor(i*fr.length/maxF),b=Math.floor((i+1)*fr.length/maxF);let d=0;for(let k=a;k<b;k++)d+=fr[k].delay;out.push({rgba:fr[a].rgba,delay:d})}fr=out}
-  const buf=new Uint8Array(6+fr.length*per);buf[0]=71;buf[1]=70;buf[2]=w;buf[3]=h;buf[4]=fr.length&255;buf[5]=fr.length>>8;
-  let o=6;
-  for(const f of fr){
-    const d=Math.min(65535,Math.max(20,f.delay));buf[o++]=d&255;buf[o++]=d>>8;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      let r=0,gr=0,bl=0;
-      if(x>=ox&&x<ox+dw&&y>=oy&&y<oy+dh){
-        const x0=Math.floor((x-ox)*g.W/dw),x1=Math.max(x0+1,Math.floor((x-ox+1)*g.W/dw));
-        const y0=Math.floor((y-oy)*g.H/dh),y1=Math.max(y0+1,Math.floor((y-oy+1)*g.H/dh));
-        let n=0;
-        for(let yy=y0;yy<y1;yy++)for(let xx=x0;xx<x1;xx++){const q=(yy*g.W+xx)*4;r+=f.rgba[q];gr+=f.rgba[q+1];bl+=f.rgba[q+2];n++}
-        r=Math.round(r/n);gr=Math.round(gr/n);bl=Math.round(bl/n);
-      }
-      buf[o++]=r;buf[o++]=gr;buf[o++]=bl;
-    }
-  }
-  return buf;
-}
-
-let GIFS=[],GXMSG='';
-function gifCard(){
-  const used=new Set(GIFS.map(g=>g.i));
-  const opts=[...Array(8).keys()].map(i=>{const g=GIFS.find(q=>q.i==i);return `<option value=${i}>${i+1} ${g?'(replace '+esc(g.name)+')':'(empty)'}</option>`}).join('');
-  return `<div class=card><h3>GIFs on the matrix</h3>
-  <small>Pick a GIF from your device. It is shrunk to your matrix size (${(cfg.matrix&&cfg.matrix.w)||8} x ${(cfg.matrix&&cfg.matrix.h)||8}) and kept on the pad. Each one shows up in the matrix Effect lists as "GIF: name", so you can tick it as a favourite. Small pixel-art GIFs look best. Up to 8 GIFs, 64 frames each.</small>
-  <input type=file id=gx_f accept="image/gif">
-  <label>Keep it in slot</label><select id=gx_s>${opts}</select>
-  <label>Name (max 14 letters)</label><input id=gx_n maxlength=14>
-  <button type=button onclick="gxUp()">Upload GIF</button> <small id=gx_m>${esc(GXMSG)}</small>
-  ${GIFS.map(g=>`<div class=fv><a onclick="favPv('m',${FX.matrix.length-8+g.i})">${esc(g.name)}</a><small>${g.w}x${g.h}, ${g.n} frames</small><button type=button onclick="gxDel(${g.i})">Delete</button></div>`).join('')}</div>`}
-async function gxRefresh(){
-  const [f,g,fv]=await Promise.all([fetch('/api/fx').then(r=>r.json()),fetch('/api/gifs').then(r=>r.json()),fetch('/api/favs').then(r=>r.json())]);
-  FX=f;GIFS=g;FAVS=Object.assign({s:"",m:"",k:""},fv);render()}
-async function gxUp(){
-  const el=id=>document.getElementById(id),m=el('gx_m'),f=el('gx_f').files[0];
-  if(!f){m.textContent='Pick a GIF file first';return}
-  const i=Number(el('gx_s').value);
-  const nm=(el('gx_n').value||f.name.replace(/\.[^.]*$/,'')).slice(0,14);
-  try{
-    m.textContent='Reading...';
-    const g=gxDecode(new Uint8Array(await f.arrayBuffer()));
-    const bin=gxPack(g,(cfg.matrix&&cfg.matrix.w)||8,(cfg.matrix&&cfg.matrix.h)||8);
-    m.textContent='Uploading...';
-    const fd=new FormData();fd.append('gif',new Blob([bin]),'gif.bin');
-    const r=await fetch('/api/gifup?i='+i+'&name='+encodeURIComponent(nm),{method:'POST',body:fd});
-    if(!r.ok)throw new Error(await r.text());
-    GXMSG='Done: "GIF: '+nm+'" is now in the matrix effect list.';
-    await gxRefresh();favPv('m',FX.matrix.length-8+i)
-  }catch(e){m.textContent='Failed: '+(e.message||e)}}
-async function gxDel(i){
-  if(!confirm('Delete this GIF?'))return;
-  await fetch('/api/gifdel?i='+i,{method:'POST'});GXMSG='Deleted.';await gxRefresh()}
 function favCard(){return `<div class=card><h3>Favourite effects</h3>
-  <small>The effect buttons (pad strip, pad matrix and the stick) only cycle through the effects you tick. Ticks are saved at once. Picking an effect here, or in the Effect lists below, shows it on the LEDs straight away.</small>
-  ${favBox('s','Pad strip',FX.strip)}${favBox('m','Pad matrix',FX.matrix)}${favBox('k','Stick strip',SFXJ.slice(1).map(q=>q[1]))}</div>`}
+  <small>The effect buttons (pad strip and the stick) only cycle through the effects you tick. Ticks are saved at once. Picking an effect here, or in the Effect lists below, shows it on the LEDs straight away.</small>
+  ${favBox('s','Pad strip',FX.strip)}${favBox('k','Stick strip',SFXJ.slice(1).map(q=>q[1]))}</div>`}
 const SFXJ=[[255,"Keep the stick's own choice"]].concat(["solid", "blink", "breathe", "wipe", "wipe random", "random colors", "sweep", "dynamic", "colorloop", "rainbow", "scan", "dual scan", "fade", "theater chase", "theater rainbow", "running lights", "saw", "twinkle", "dissolve", "sparkle", "flash sparkle", "hyper sparkle", "strobe", "strobe rainbow", "blink rainbow", "chase", "chase rainbow", "chase flash", "comet", "fireworks", "rain", "fire 2012", "fire flicker", "candle", "colortwinkle", "meteor", "juggle", "bpm", "pride", "palette", "lake", "ripple", "plasma", "lightning", "gradient", "heartbeat", "noise", "aurora", "android", "bouncing balls", "sinelon", "popcorn", "larson scanner", "police", "tri wipe", "confetti", "joystick", "tilt color", "push meter", "warp", "click burst", "lava lamp", "ocean", "twin comets", "song progress")HTML" WFX1D_JS_NAMES R"HTML(,"off"].map((n,i)=>[i,n]));
 const SPD=[1,2,3,4,5,6,7,8,9,10].map(v=>[v,v==1?'1 (slowest)':v==3?'3 (default)':v==10?'10 (fastest)':String(v)]);
 const TZ=[['Beirut','EET-2EEST,M3.5.0/0,M10.5.0/0'],['UTC','UTC0'],['London','GMT0BST,M3.5.0/1,M10.5.0'],['Paris / Berlin','CET-1CEST,M3.5.0,M10.5.0/3'],['Istanbul / Riyadh','<+03>-3'],['Dubai','<+04>-4'],['New York','EST5EDT,M3.2.0,M11.1.0'],['Los Angeles','PST8PDT,M3.2.0,M11.1.0']];
 function render(){
-  const L=cfg.led,M=cfg.matrix,O=cfg.oled,K=cfg.clock;
+  const L=cfg.led,O=cfg.oled,K=cfg.clock;
   let h=`<div class=card><h3>General</h3>${fld('Device name (Bluetooth)','name',cfg.name)}${fld('LED power limit in mA (USB is about 500)','power',cfg.power,1)}
   ${sel('Device mode','pmode',cfg.pmode,[[0,'Automatic (iPad found = iPad mode, else PC mode)'],[1,'Always iPad'],[2,'Always PC']],1)}
   ${sel('In PC mode, turn gui (Cmd) into Ctrl','pswap',cfg.pswap,[[1,'Yes (gui+c becomes ctrl+c)'],[0,'No']],1)}
@@ -3979,23 +3060,12 @@ function render(){
   Plain names (copy, paste, home, play, volup, click...) work on both iPad and PC by themselves.
   For a different action on the PC write both, separated by | , for example <b>key:gui+h | key:gui+d</b> (iPad | PC). Long press = hold 0.5 s, double tap = two presses within 0.3 s; leave them empty if not needed. A Mac counts as PC: choose Always iPad if you use a Mac.</small></div>
   ${favCard()}
-  ${gifCard()}
   <div class=card><h3>LED strip 1 - the one facing up (data GPIO 38, max 256)</h3>${fld('LED count (1-256). Long strips: set the LED power limit above to what your power can give','led.count',L.count,1)}${fld('Brightness (5-255)','led.bright',L.bright,1)}
   ${sel('Show song / stopwatch / timer on this strip','led.status',L.status,[[1,'Yes'],[0,'No (just the effect)']],1)}<small>Order: a timer in its last 10 s flashes 3 times, then a song shows its progress (while it plays and 3 s after it is paused), then a stopwatch (one lap per minute), then the time left on a timer. With none of these it shows the effect. Song progress needs an iPad / iPhone.</small>
   ${fld('Colour / hue (0-255)','led.hue',L.hue,1)}${fld('Speed (0-255)','led.speed',L.speed,1)}${sel('Effect (start-up)','led.fx',L.fx,FX.strip)}
   <small>Button on GPIO 39: press = next effect, hold 0.7-3 s then release = previous, hold 3 s = off / on.</small></div>
   <div class=card><h3>LED strip 2 - surface light / backlight (data GPIO 16)</h3>${fld('LED count (0 = no second strip, max 256)','led.count2',L.count2,1)}${fld('Brightness (5-255)','led.bright2',L.bright2,1)}
   <small>Always shows the same effect as strip 1 (colour, speed and effect are shared), never the timer, stopwatch or song. Power it from the same 5 V as strip 1 and share the GND. The strips are set up when the pad starts: save and restart after changing the counts.</small></div>
-  <div class=card><h3>LED matrix (max 16x16)</h3>${fld('Width (0 = no matrix)','matrix.w',M.w,1)}${fld('Height','matrix.h',M.h,1)}
-  ${fld('Brightness (5-255)','matrix.bright',M.bright,1)}${fld('Colour / hue (0-255)','matrix.hue',M.hue,1)}${fld('Speed (0-255)','matrix.speed',M.speed,1)}
-  ${sel('Effect (start-up)','matrix.fx',M.fx,FX.matrix)}
-  ${sel('Wiring','matrix.serp',M.serp,[[1,'Zigzag (serpentine)'],[0,'All rows same direction']],1)}
-  ${sel('LED chain runs','matrix.vert',M.vert,[[0,'Along rows'],[1,'Along columns']],1)}
-  ${sel('Mirror horizontally','matrix.flipX',M.flipX,yn,1)}${sel('Mirror vertically','matrix.flipY',M.flipY,yn,1)}
-  ${fld('Scrolling text (effect "text"). {time} = the clock, {song} = the song playing','matrix.text',M.text,0,'maxlength=60')}
-  ${sel('Text speed','matrix.tspeed',M.tspeed,SPD,1)}
-  <small>Effect "timer" shows the timer button's countdown.</small>
-  <small>Button on GPIO 40: press = next effect, hold 0.7-3 s then release = previous, hold 3 s = off / on.</small></div>
   <div class=card><h3>OLED</h3>${sel('Display','oled.on',O.on,[[1,'On'],[0,'Off']],1)}${fld('Brightness (0-255)','oled.bright',O.bright,1)}
   ${sel('Rotation','oled.rot',O.rot,[[0,'Normal'],[1,'180 degrees']],1)}${fld('Sleep after N seconds idle (0 = never)','oled.sleep',O.sleep,1)}
   ${sel('Main screen','oled.home',O.home,[['clock','Clock'],['page','The page below']])}${sel('Page shown for 5 s after a press','oled.page',O.page,[[0,'Status'],[1,'Effects'],[2,'Last action'],[3,'Custom text'],[4,'Media (song + volume)']],1)}<small>Media keys (volume, play, next...) always show the Media page. Song and volume come from an iPad / iPhone; other devices only show the key.</small>${fld('Custom text (page 4)','oled.text',O.text,0,'maxlength=36')}
@@ -4004,7 +3074,7 @@ function render(){
   ${fld('Home Wi-Fi name','clock.ssid',K.ssid,0,'maxlength=32 autocapitalize=off autocorrect=off')}${fld('Home Wi-Fi password','clock.pass',K.pass,0,'type=password maxlength=64 placeholder="'+(K.passSet?'saved - leave empty to keep it':'')+'"')}
   ${fld('Timezone (pick from the list or type your own)','clock.tz',K.tz,0,'list=tzl maxlength=47 autocapitalize=off autocorrect=off')}
   ${sel('Night mode (LEDs dim at night)','clock.night',K.night,[[0,'Off'],[1,'On']],1)}${sel('Night starts at','clock.nfrom',K.nfrom,[...Array(24).keys()].map(h=>[h,(h<10?'0':'')+h+':00']),1)}${sel('Night ends at','clock.nto',K.nto,[...Array(24).keys()].map(h=>[h,(h<10?'0':'')+h+':00']),1)}${fld('Night brightness % (1-100)','clock.nlvl',K.nlvl,1)}<small>Right now (saved settings): ${STICK.tv?('clock '+STICK.hr+':00'):'clock NOT set'}, night mode ${STICK.nm?'on':'off'}, LEDs ${STICK.night<255?'dimmed to '+Math.round(STICK.night/2.55)+' % of the power':'NOT dimmed by night mode'}.</small>
-  <small>Night mode dims the strip, the matrix and the stick's strip. It needs the time, so the Wi-Fi above must be set (it also works when the clock is not shown).</small><datalist id=tzl>${TZ.map(z=>`<option value="${z[1]}">${z[0]}</option>`).join('')}</datalist>
+  <small>Night mode dims the strips and the stick's strip. It needs the time, so the Wi-Fi above must be set (it also works when the clock is not shown).</small><datalist id=tzl>${TZ.map(z=>`<option value="${z[1]}">${z[0]}</option>`).join('')}</datalist>
   <small>Only used when Main screen is Clock. The pad joins this Wi-Fi for a few seconds to get the time (at most once an hour), then turns Wi-Fi off again. It must be a 2.4 GHz network (the ESP32 can't use 5 GHz). In config mode the pad also joins it, so you can open the setup page at http://macropad.local from any device on that Wi-Fi. If it can't connect within 30 s, the OLED shows UNABLE TO CONNECT and it tries again 15 min later.</small></div>`;
   cfg.components.forEach((c,i)=>{
     const P='components.'+i+'.';
@@ -4020,7 +3090,7 @@ function render(){
     if(c.type=='timer') h+=fld('GPIO pin',P+'pin',c.pin,1)+'<small>Timer button: tap = +1 min, hold = +5 s every 50 ms, double tap = -1 min. It starts 3 s after the last press. Press while it runs = back to setting, press when it rings = stop. The matrix shows the timer by itself.<br>Triple click = stopwatch (triple click again = timer). Stopwatch: tap = start / pause / go on, double tap = back to 0:00.</small>';
     if(c.type=='fn') h+=fld('GPIO pin',P+'pin',c.pin,1)+'<small>Fn (control) button: hold it and press a button or turn an encoder to run its "with Fn held" action. If that action is empty, the normal action runs.</small>';
     if(c.type=='pot') h+=fld('ADC1 pin (S3: GPIO 1-10, ESP32: GPIO 32-39)',P+'pin',c.pin,1)
-      +sel('This pot controls',P+'bt',c.bt||'actions',[['actions','Actions (steps, e.g. volume)'],['all','Brightness: whole device (strip + matrix + OLED + stick)'],['strip','Brightness: LED strip'],['matrix','Brightness: LED matrix'],['oled','Brightness: OLED']])
+      +sel('This pot controls',P+'bt',c.bt||'actions',[['actions','Actions (steps, e.g. volume)'],['all','Brightness: whole device (strip + OLED + stick)'],['strip','Brightness: LED strip'],['oled','Brightness: OLED']])
       +sel('Reverse direction',P+'inv',c.inv||0,yn,1)
       +'<small>Brightness: the knob scales the brightness saved in the setup page (full turn = the saved value, down = dark). Wire the pot: one outer pin to GND, the other to 3.3 V, the middle pin to the GPIO.</small>'
       +((c.bt||'actions')=='actions'?fld('Steps over full travel',P+'steps',c.steps,1)+act('Moving up',P+'up',c.up)+act('Moving down',P+'down',c.down):'');
@@ -4076,8 +3146,7 @@ function del(i){cfg.components.splice(i,1);render()}
 function norm(c){
   c.name=c.name||'MacroPad';c.power=c.power||500;c.pmode=c.pmode??0;c.pswap=c.pswap??1;c.batPin=c.batPin??-1;c.batSave=c.batSave??1;
   c.led=Object.assign({count:8,bright:60,count2:0,bright2:60,status:1,hue:160,fx:'breathe',speed:128},c.led);
-  c.matrix=Object.assign({w:0,h:0,bright:40,hue:96,fx:'plasma',speed:128,serp:1,vert:0,flipX:0,flipY:0,text:'MacroPad',tspeed:3},c.matrix);
-  c.oled=Object.assign({on:1,bright:128,rot:0,sleep:0,page:0,home:'clock',text:'MacroPad'},c.oled);
+    c.oled=Object.assign({on:1,bright:128,rot:0,sleep:0,page:0,home:'clock',text:'MacroPad'},c.oled);
   c.clock=Object.assign({on:1,h24:1,ssid:'',pass:'',passSet:0,tz:'EET-2EEST,M3.5.0/0,M10.5.0/0',night:0,nfrom:22,nto:7,nlvl:25},c.clock);
   c.components=c.components||[];
   c.components.forEach(o=>{if(o.type=='remotejoy')for(const k in D.remotejoy)if(o[k]===undefined)o[k]=D.remotejoy[k];});
@@ -4125,7 +3194,7 @@ function upFw(k){
   st.textContent='Uploading 0 % ...';x.send(fd);
 }
 async function forget(){await fetch('/api/forgetstick',{method:'POST'});STICK.mac='';render();}
-Promise.all([fetch('/api/config').then(r=>r.json()),fetch('/api/fx').then(r=>r.json()),fetch('/api/stick').then(r=>r.json()).catch(()=>({mac:''})),fetch('/api/ota').then(r=>r.json()).catch(()=>({})),fetch('/api/favs').then(r=>r.json()).catch(()=>({s:'',m:'',k:''})),fetch('/api/gifs').then(r=>r.json()).catch(()=>([]))]).then(([c,f,k,o,fv,gl])=>{FX=f;GIFS=gl;STICK=k;OTA=o;FAVS=Object.assign({s:"",m:"",k:""},fv);cfg=norm(c);render()});
+Promise.all([fetch('/api/config').then(r=>r.json()),fetch('/api/fx').then(r=>r.json()),fetch('/api/stick').then(r=>r.json()).catch(()=>({mac:''})),fetch('/api/ota').then(r=>r.json()).catch(()=>({})),fetch('/api/favs').then(r=>r.json()).catch(()=>({s:'',m:'',k:''}))]).then(([c,f,k,o,fv])=>{FX=f;STICK=k;OTA=o;FAVS=Object.assign({s:"",m:"",k:""},fv);cfg=norm(c);render()});
 </script></body></html>)HTML";
 
 static void restartInto(bool toConfig) {
@@ -4207,44 +3276,6 @@ static void otaStickUpload() {
   }
 }
 
-// a GIF from the setup page (already shrunk to frames by the page): checked and kept as /gifN.bin
-static int gifUpIdx = -1; static String gifErr;
-static void gifUpload() {
-  HTTPUpload& u = server.upload();
-  if (u.status == UPLOAD_FILE_START) {
-    gifErr = ""; otaBytes = 0; gifUpIdx = server.arg("i").toInt();
-    if (gifUpIdx < 0 || gifUpIdx >= N_GIF) { gifErr = "Bad slot"; return; }
-    if (!ffatOk) { gifErr = "No room on the pad (flash not mounted)"; return; }
-    FFat.remove("/gif.tmp");
-    otaFile = FFat.open("/gif.tmp", FILE_WRITE);
-    if (!otaFile) gifErr = "Can't save the file on the pad";
-  } else if (u.status == UPLOAD_FILE_WRITE) {
-    if (gifErr.length()) return;
-    if (otaBytes + u.currentSize > 130000UL) { gifErr = "The GIF is too big"; return; }
-    if (otaFile.write(u.buf, u.currentSize) != u.currentSize) { gifErr = "Can't save the file on the pad (full?)"; return; }
-    otaBytes += u.currentSize;
-  } else if (u.status == UPLOAD_FILE_END || u.status == UPLOAD_FILE_ABORTED) {
-    if (otaFile) otaFile.close();
-    if (u.status == UPLOAD_FILE_ABORTED) gifErr = "Upload interrupted";
-    if (!gifErr.length()) {
-      File f = FFat.open("/gif.tmp", FILE_READ); uint8_t h[6] = {0};
-      if (f) { f.read(h, 6); f.close(); }
-      const uint16_t n = h[4] | (h[5] << 8);
-      if (h[0] != 'G' || h[1] != 'F' || !h[2] || !h[3] || !n || otaBytes != 6 + (size_t)n * (2 + h[2] * h[3] * 3)) gifErr = "This is not a valid GIF file for the pad";
-    }
-    if (gifErr.length()) { FFat.remove("/gif.tmp"); return; }
-    char path[16]; snprintf(path, sizeof path, "/gif%d.bin", gifUpIdx);
-    FFat.remove(path);
-    if (!FFat.rename("/gif.tmp", path)) { gifErr = "Can't save the file on the pad"; return; }
-    String nm = server.arg("name"); String clean;
-    for (size_t i = 0; i < nm.length() && clean.length() < 14; i++) { const char c = nm[i]; clean += (isalnum((unsigned char)c) || c == ' ' || c == '-' || c == '_') ? c : '_'; }
-    clean.trim(); if (!clean.length()) clean = "gif" + String(gifUpIdx + 1);
-    char k[5]; snprintf(k, sizeof k, "gn%d", gifUpIdx);
-    prefs.putString(k, clean);
-    gifNamesLoad(); gifGen++;
-  }
-}
-
 static void startConfigPortal() {
   if (cCfg.ssid[0]) {                           // pad's own Wi-Fi + the home Wi-Fi at the same time
     WiFi.persistent(false);
@@ -4276,8 +3307,6 @@ static void startConfigPortal() {
   server.on("/api/fx", HTTP_GET, []() {
     String s = "{\"strip\":[";
     for (uint8_t i = 0; i < N_STRIP_FX; i++) { if (i) s += ','; s += '"'; s += stripFxName(i); s += '"'; }
-    s += "],\"matrix\":[";
-    for (uint8_t i = 0; i < N_MAT_FX; i++)   { if (i) s += ','; s += '"'; s += matFxName(i);   s += '"'; }
     s += "],\"oled\":[";
 #if PAD_CLASSIC
     s += "],\"dpot\":34,\"hint\":\"ESP32: allowed pins 4, 5, 13-17, 25-27, 32-36, 39 (34-39 are input-only and have no pull-up: a button there needs a 10k resistor to 3.3 V). Pots, battery and joystick axes: 32-39 only. Reserved: 2 (setup button), 18 and 19 (strips), 23 (matrix), 21 and 22 (OLED).\",\"alias\":[";
@@ -4291,22 +3320,21 @@ static void startConfigPortal() {
 
   server.on("/api/favs", HTTP_GET, []() {                 // ticked favourite effects (hex, one bit per effect)
     auto hex = [](const uint8_t* m, uint8_t n) { String h; char b[3]; for (uint8_t i = 0; i < n; i++) { snprintf(b, sizeof b, "%02x", m[i]); h += b; } return h; };
-    server.send(200, "application/json", "{\"s\":\"" + hex(favS, FAV_S_B) + "\",\"m\":\"" + hex(favM, FAV_M_B) + "\",\"k\":\"" + hex(favK, FAV_K_B) + "\"}");
+    server.send(200, "application/json", "{\"s\":\"" + hex(favS, FAV_S_B) + "\",\"k\":\"" + hex(favK, FAV_K_B) + "\"}");
   });
   server.on("/api/fav", HTTP_POST, []() {                  // k = s / m / k (strip, matrix, stick), i = effect number, on = 1 / 0
     const String k = server.arg("k"); const int i = server.arg("i").toInt(); const bool on = server.arg("on") == "1";
-    uint8_t* m = k == "s" ? favS : k == "m" ? favM : k == "k" ? favK : nullptr;
-    const int n = k == "s" ? N_STRIP_FX : k == "m" ? N_MAT_FX : N_STICK_FX;
+    uint8_t* m = k == "s" ? favS : k == "k" ? favK : nullptr;
+    const int n = k == "s" ? N_STRIP_FX : N_STICK_FX;
     if (!m || i < 0 || i >= n) { server.send(400, "text/plain", "bad"); return; }
     if (on) m[i >> 3] |= (uint8_t)(1 << (i & 7)); else m[i >> 3] &= (uint8_t)~(1 << (i & 7));
-    prefs.putBytes(k == "s" ? "favS" : k == "m" ? "favM" : "favK", m, k == "s" ? FAV_S_B : k == "m" ? FAV_M_B : FAV_K_B);
+    prefs.putBytes(k == "s" ? "favS" : "favK", m, k == "s" ? FAV_S_B : FAV_K_B);
     if (k == "k") sendStickFav(255);
     server.send(200, "text/plain", "OK");
   });
   server.on("/api/favclear", HTTP_POST, []() {             // untick all of one list (= the buttons use every effect)
     const String k = server.arg("k");
     if (k == "s") { memset(favS, 0, sizeof favS); prefs.putBytes("favS", favS, sizeof favS); }
-    else if (k == "m") { memset(favM, 0, sizeof favM); prefs.putBytes("favM", favM, sizeof favM); }
     else if (k == "k") { memset(favK, 0, sizeof favK); prefs.putBytes("favK", favK, sizeof favK); sendStickFav(255); }
     else { server.send(400, "text/plain", "bad"); return; }
     server.send(200, "text/plain", "OK");
@@ -4314,7 +3342,6 @@ static void startConfigPortal() {
   server.on("/api/preview", HTTP_POST, []() {              // show effect i on the strip (s), matrix (m) or the stick (k) right now
     const String k = server.arg("k"); const int i = server.arg("i").toInt();
     if (k == "s" && i >= 0 && i < N_STRIP_FX)      { pvS = i; stripOff = false; pvUntil = millis() + 120000; }
-    else if (k == "m" && i >= 0 && i < N_MAT_FX)   { pvM = i; matOff = false;   pvUntil = millis() + 120000; }
     else if (k == "k" && i >= 0 && i < N_STICK_FX) { sendStickFav((uint8_t)i); sendStickFav((uint8_t)i); }
     else { server.send(400, "text/plain", "bad"); return; }
     server.send(200, "text/plain", "OK");
@@ -4334,12 +3361,12 @@ static void startConfigPortal() {
     doc["clock"].remove("passSet");
     String out; serializeJson(doc, out);
     prefs.putString("cfg", out);
-    prefs.remove("sfx"); prefs.remove("mfx"); prefs.remove("ohome");   // saved config wins over button choices
+    prefs.remove("sfx"); prefs.remove("ohome");   // saved config wins over button choices
     server.send(200, "text/plain", "OK");
     restartInto(false);
   });
   server.on("/api/reset", HTTP_POST, []() {
-    prefs.remove("cfg"); prefs.remove("sfx"); prefs.remove("mfx"); prefs.remove("ohome");
+    prefs.remove("cfg"); prefs.remove("sfx"); prefs.remove("ohome");
     server.send(200, "text/plain", "OK");
     restartInto(false);
   });
@@ -4375,31 +3402,6 @@ static void startConfigPortal() {
     if (otaErr.length()) { server.send(400, "text/plain", otaErr); return; }
     server.send(200, "text/plain", "OK");
   }, otaStickUpload);
-  server.on("/api/gifs", HTTP_GET, []() {                  // the GIFs kept on the pad
-    String s = "[";
-    for (uint8_t i = 0; i < N_GIF; i++) {
-      char k[5], path[16]; snprintf(k, sizeof k, "gn%d", i); snprintf(path, sizeof path, "/gif%d.bin", i);
-      const String n = prefs.getString(k, "");
-      if (!n.length() || !ffatOk) continue;
-      File f = FFat.open(path, FILE_READ); if (!f) continue;
-      uint8_t h[6] = {0}; f.read(h, 6); const size_t sz = f.size(); f.close();
-      if (s.length() > 1) s += ',';
-      s += "{\"i\":" + String(i) + ",\"name\":\"" + n + "\",\"w\":" + h[2] + ",\"h\":" + h[3] + ",\"n\":" + (h[4] | (h[5] << 8)) + ",\"b\":" + (unsigned)sz + "}";
-    }
-    server.send(200, "application/json", s + "]");
-  });
-  server.on("/api/gifup", HTTP_POST, []() {
-    if (gifErr.length()) { server.send(400, "text/plain", gifErr); return; }
-    server.send(200, "text/plain", "OK");
-  }, gifUpload);
-  server.on("/api/gifdel", HTTP_POST, []() {
-    const int i = server.arg("i").toInt();
-    if (i < 0 || i >= N_GIF) { server.send(400, "text/plain", "bad"); return; }
-    char k[5], path[16]; snprintf(k, sizeof k, "gn%d", i); snprintf(path, sizeof path, "/gif%d.bin", i);
-    if (ffatOk) FFat.remove(path);
-    prefs.remove(k); gifNamesLoad(); gifGen++;
-    server.send(200, "text/plain", "OK");
-  });
   server.on("/api/ota/stickcancel", HTTP_POST, []() {
     if (ffatOk) FFat.remove("/stick.bin");
     prefs.putUChar("sbpend", 0); prefs.putString("sbmsg", "cancelled");
@@ -4433,9 +3435,9 @@ static void modeButtonTick() {
 // ============================ LED power switches ============================
 // Order matters: data line low BEFORE the LEDs lose ground, so they can't power themselves through DIN.
 static void ledPowerOn() {
-  const int8_t pw[] = {PIN_STRIP_PWR, PIN_MAT_PWR};
-  const uint8_t dl[] = {PIN_STRIP, PIN_MATRIX};
-  for (uint8_t i = 0; i < 2; i++) {
+  const int8_t pw[] = {PIN_STRIP_PWR};
+  const uint8_t dl[] = {PIN_STRIP};
+  for (uint8_t i = 0; i < 1; i++) {
     gpio_hold_dis((gpio_num_t)dl[i]);                   // release the sleep hold first
     pinMode(dl[i], OUTPUT); digitalWrite(dl[i], LOW);
     if (pw[i] < 0) continue;
@@ -4448,9 +3450,9 @@ static void ledPowerOn() {
   delay(10);                                            // LEDs start up before they get data
 }
 static void ledPowerOffForSleep() {
-  const int8_t pw[] = {PIN_STRIP_PWR, PIN_MAT_PWR};
-  const uint8_t dl[] = {PIN_STRIP, PIN_MATRIX};
-  for (uint8_t i = 0; i < 2; i++) {
+  const int8_t pw[] = {PIN_STRIP_PWR};
+  const uint8_t dl[] = {PIN_STRIP};
+  for (uint8_t i = 0; i < 1; i++) {
     pinMode(dl[i], OUTPUT); digitalWrite(dl[i], LOW);   // 1) data low
     gpio_hold_en((gpio_num_t)dl[i]);
     if (pw[i] < 0) continue;
@@ -4537,8 +3539,8 @@ static void goToSleep() {
 // forever = battery empty: nothing can wake it, only a restart (reset button or power off / on)
 static void sleepNow(bool forever) {
 
-  if (fxDirty) { prefs.putUChar("sfx", curSFx); prefs.putUChar("mfx", curMFx); fxDirty = false; }
-  rtcValid = true; rtcStripOff = stripOff; rtcMatOff = matOff;
+  if (fxDirty) { prefs.putUChar("sfx", curSFx); fxDirty = false; }
+  rtcValid = true; rtcStripOff = stripOff;
 
   if (hid && hid->isConnected()) {               // release everything on the host
     hid->sendKeys(0, nullptr, 0);
@@ -4608,7 +3610,7 @@ void setup() {
   Serial.begin(115200);
 #if PAD_CLASSIC
   const bool lightWake = rtcLwMagic == LW_MAGIC;            // we got here by restarting after a light sleep
-  if (!lightWake) { rtcValid = false; rtcStripOff = false; rtcMatOff = false; rtcRemote = false; rtcWakeMask = 0; }
+  if (!lightWake) { rtcValid = false; rtcStripOff = false; rtcRemote = false; rtcWakeMask = 0; }
   const esp_sleep_wakeup_cause_t cause = !lightWake ? ESP_SLEEP_WAKEUP_UNDEFINED
       : (rtcLwCause == (uint32_t)ESP_SLEEP_WAKEUP_TIMER ? ESP_SLEEP_WAKEUP_TIMER : ESP_SLEEP_WAKEUP_EXT1);
   rtcLwMagic = 0;
@@ -4657,29 +3659,18 @@ void setup() {
 
   // effect last chosen with the buttons (cleared whenever the config is saved in the web UI)
   if (profileMode == 0) profile = prefs.getUChar("prof", 0) ? 1 : 0;   // last mode until the device is recognised
-  if (prefs.getUChar("mfxv", 1) < 2) {                      // v7.1: the 7 matrix games were removed -> later matrix effect numbers moved down by 7
-    constexpr uint8_t G0 = MF_JOY + 1, NG = 7;
-    auto mv = [](int i) -> int { return i < G0 ? i : (i < G0 + NG ? -1 : i - NG); };
-    uint8_t om = prefs.getUChar("mfx", 255);
-    if (om != 255) prefs.putUChar("mfx", (uint8_t)max(0, mv(om)));
-    const int oldN = N_MAT_FX + NG, oldB = (oldN + 7) / 8;
-    uint8_t oldF[40] = {0}, newF[FAV_M_B] = {0};
-    if (oldB <= (int)sizeof oldF && (int)prefs.getBytesLength("favM") == oldB && prefs.getBytes("favM", oldF, oldB) == (size_t)oldB) {
-      for (int i = 0; i < oldN; i++) if (oldF[i >> 3] & (1 << (i & 7))) { int n = mv(i); if (n >= 0) newF[n >> 3] |= (uint8_t)(1 << (n & 7)); }
-      prefs.putBytes("favM", newF, sizeof newF);
-    }
-    prefs.putUChar("mfxv", 2);
+  if (prefs.getUChar("mfxv", 1) < 3) {                      // v7.4: the matrix is gone -> forget its saved settings
+    prefs.remove("mfx"); prefs.remove("favM"); prefs.putUChar("mfxv", 3);
+    for (uint8_t i = 0; i < 8; i++) { char k[5], pth[16]; snprintf(k, sizeof k, "gn%d", i); snprintf(pth, sizeof pth, "/gif%d.bin", i); prefs.remove(k); if (ffatOk) FFat.remove(pth); }
   }
-  uint8_t s = prefs.getUChar("sfx", 255), m = prefs.getUChar("mfx", 255);
+  uint8_t s = prefs.getUChar("sfx", 255);
   if (s < N_STRIP_FX) curSFx = s;
-  if (m < N_MAT_FX)   curMFx = m;
-  prefs.getBytes("favS", favS, sizeof favS); prefs.getBytes("favM", favM, sizeof favM); prefs.getBytes("favK", favK, sizeof favK);
+  prefs.getBytes("favS", favS, sizeof favS); prefs.getBytes("favK", favK, sizeof favK);
   int8_t oh = prefs.getChar("ohome", -100);                // main screen last chosen with oled:main
   if (oh == HOME_CLOCK || oh == HOME_PAGE) oHome = oh;
-  if (rtcValid) { stripOff = rtcStripOff; matOff = rtcMatOff; }   // strip/matrix on/off kept across sleep
+  if (rtcValid) { stripOff = rtcStripOff; }   // strip on/off kept across sleep
 
   ADD_STRIP();
-  if (matOn) ADD_MATRIX();
   if (sCfg.count2) ADD_STRIP2();
   FastLED.setBrightness(255);                     // per-strip brightness is applied in renderFrame()
   FastLED.setMaxPowerInVoltsAndMilliamps(5, powerMA);
@@ -4744,7 +3735,6 @@ void loop() {
     if (fxDirty && millis() - fxChangedMs > 2500) {   // save the chosen effect after the button stops being pressed
       fxDirty = false;
       prefs.putUChar("sfx", curSFx);
-      prefs.putUChar("mfx", curMFx);
     }
     timerTick();
     batteryTick();
