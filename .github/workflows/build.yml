@@ -22,7 +22,7 @@ jobs:
       - name: Compile the main board for the original ESP32 (30-pin dev board)
         run: |
           mkdir -p build_esp32/macropad_esp32
-          cp macropad_s3/* build_esp32/macropad_esp32/
+          cp macropad_s3/*.h macropad_s3/*.ino build_esp32/macropad_esp32/
           mv build_esp32/macropad_esp32/macropad_s3.ino build_esp32/macropad_esp32/macropad_esp32.ino
           cp esp32_partitions/partitions.csv build_esp32/macropad_esp32/partitions.csv
           arduino-cli compile --fqbn "esp32:esp32:esp32:FlashSize=4M,PartitionScheme=default" --build-property "build.partitions=partitions" --build-property "upload.maximum_size=1703936" --output-dir out/esp32 build_esp32/macropad_esp32
