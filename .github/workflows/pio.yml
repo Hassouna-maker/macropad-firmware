@@ -1,0 +1,21 @@
+name: ESP32 BLE-only build (PlatformIO)
+on:
+  push:
+    branches: [esp32-pio]
+jobs:
+  pio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install platformio
+      - run: |
+          cp macropad_s3/*.h esp32_pio/src/
+          cp macropad_s3/macropad_s3.ino esp32_pio/src/macropad_esp32.ino
+          cd esp32_pio && pio run 2>&1 | tail -60
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-pio
+          path: esp32_pio/.pio/build/esp32/*.bin
