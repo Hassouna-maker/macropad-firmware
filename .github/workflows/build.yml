@@ -26,6 +26,28 @@ jobs:
           mv build_esp32/macropad_esp32/macropad_s3.ino build_esp32/macropad_esp32/macropad_esp32.ino
           cp esp32_partitions/partitions.csv build_esp32/macropad_esp32/partitions.csv
           arduino-cli compile --fqbn "esp32:esp32:esp32:FlashSize=4M,PartitionScheme=default" --build-property "build.partitions=partitions" --build-property "upload.maximum_size=1703936" --output-dir out/esp32 build_esp32/macropad_esp32
+      - name: IRAM diagnosis for the ESP32 build
+        if: failure()
+        run: |
+          arduino-cli compile --fqbn "esp32:esp32:esp32:FlashSize=4M,PartitionScheme=default" --build-property "build.partitions=partitions" --build-property "compiler.c.elf.extra_flags=-Wl,--noinhibit-exec -Wl,-Map=/tmp/m.map" --output-dir out/esp32d build_esp32/macropad_esp32 || true
+          python3 - <<'PY'
+          import re,collections
+          t=open('/tmp/m.map').read().split('\n')
+          cur=None;tot=collections.Counter();inram=False
+          i=0
+          while i<len(t):
+              l=t[i]
+              if re.match(r'^\.iram0\.text',l): inram=True
+              elif re.match(r'^\.[a-z]',l) : inram=False
+              if inram:
+                  m=re.match(r'^\s+(\.[^\s]+)\s*$',l)
+                  mm=re.match(r'^\s+(\.[^\s]+)\s+0x[0-9a-f]+\s+(0x[0-9a-f]+)\s+(\S+)',l)
+                  if mm: tot[mm.group(3).split('/')[-1]+' '+mm.group(1)[:40]]+=int(mm.group(2),16)
+              i+=1
+          agg=collections.Counter()
+          for k,v in tot.items(): agg[k.split(' ')[0]]+=v
+          for k,v in agg.most_common(25): print(v,k)
+          PY
       - name: Compile the stick (ESP32-C6)
         run: arduino-cli compile --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc" --output-dir out/c6 joystick_c6
       - name: Compile the hiiiii test (ESP32-S3)
