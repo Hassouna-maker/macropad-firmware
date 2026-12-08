@@ -19,7 +19,7 @@ jobs:
           mkdir -p esp32_pio/src
           cp macropad_s3/*.h esp32_pio/src/
           cp macropad_s3/macropad_s3.ino esp32_pio/src/macropad_esp32.ino
-          cd esp32_pio && pio run > ../pio.log 2>&1 || (tail -80 ../pio.log; exit 1)
+          cd esp32_pio && pio run > ../pio.log 2>&1 || (grep -n -m12 -B2 -A4 "error:" ../pio.log; exit 1)
           grep -E "RAM:|Flash:|SUCCESS" ../pio.log
       - if: always()
         uses: actions/upload-artifact@v4
