@@ -24,7 +24,7 @@ jobs:
       - name: Compile the main board for the original ESP32 (30-pin dev board, BLE-only build with PlatformIO)
         run: |
           set -o pipefail
-          pip install platformio
+          pip install platformio esptool
           TAG=$(git ls-remote --tags https://github.com/pioarduino/platform-espressif32.git | grep -oE '55\.03\.13[0-9]*$|55\.03\.313$' | sort -V | tail -1)
           TAG=55.03.313
           sed -i "s|^platform = .*|platform = https://github.com/pioarduino/platform-espressif32.git#$TAG|" esp32_pio/platformio.ini
@@ -35,7 +35,7 @@ jobs:
           grep -E "RAM:|Flash:|SUCCESS" ../pio.log
           B=.pio/build/esp32
           BOOT=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
-          python -m esptool --chip esp32 merge_bin -o $B/merged.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT" 0x10000 $B/firmware.bin
+          python -m esptool --chip esp32 merge-bin -o $B/merged.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT" 0x10000 $B/firmware.bin
           ls -la $B/*.bin
       - name: Compile the stick (ESP32-C6)
         run: arduino-cli compile --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc" --output-dir out/c6 joystick_c6
