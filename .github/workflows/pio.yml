@@ -11,10 +11,16 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install platformio
       - run: |
+          set -o pipefail
+          git ls-remote --tags https://github.com/pioarduino/platform-espressif32.git | grep -oE '55\.03\.[0-9]+[a-z0-9.-]*$' | sort -V | tail -8
+          TAG=$(git ls-remote --tags https://github.com/pioarduino/platform-espressif32.git | grep -oE '55\.03\.[0-9]+$' | sort -V | tail -1)
+          echo "using $TAG"
+          sed -i "s|^platform = .*|platform = https://github.com/pioarduino/platform-espressif32.git#$TAG|" esp32_pio/platformio.ini
           mkdir -p esp32_pio/src
           cp macropad_s3/*.h esp32_pio/src/
           cp macropad_s3/macropad_s3.ino esp32_pio/src/macropad_esp32.ino
-          cd esp32_pio && pio run 2>&1 | tail -60
+          cd esp32_pio && pio run > ../pio.log 2>&1 || (tail -80 ../pio.log; exit 1)
+          grep -E "RAM:|Flash:|SUCCESS" ../pio.log
       - if: always()
         uses: actions/upload-artifact@v4
         with:
