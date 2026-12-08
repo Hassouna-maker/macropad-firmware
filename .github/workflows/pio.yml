@@ -11,6 +11,7 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install platformio
       - run: |
+          mkdir -p esp32_pio/src
           cp macropad_s3/*.h esp32_pio/src/
           cp macropad_s3/macropad_s3.ino esp32_pio/src/macropad_esp32.ino
           cd esp32_pio && pio run 2>&1 | tail -60
