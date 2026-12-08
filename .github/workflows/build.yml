@@ -19,6 +19,13 @@ jobs:
           arduino-cli lib install ArduinoJson@7.4.3 FastLED@3.10.9 NimBLE-Arduino@2.5.2 U8g2@2.36.19
       - name: Compile the main board (ESP32-S3)
         run: arduino-cli compile --fqbn "esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,CDCOnBoot=default" --output-dir out/s3 macropad_s3
+      - name: Compile the main board for the original ESP32 (30-pin dev board)
+        run: |
+          mkdir -p build_esp32/macropad_esp32
+          cp macropad_s3/* build_esp32/macropad_esp32/
+          mv build_esp32/macropad_esp32/macropad_s3.ino build_esp32/macropad_esp32/macropad_esp32.ino
+          cp esp32_partitions/partitions.csv build_esp32/macropad_esp32/partitions.csv
+          arduino-cli compile --fqbn "esp32:esp32:esp32:FlashSize=4M,PartitionScheme=default" --build-property "build.partitions=partitions" --build-property "upload.maximum_size=1703936" --output-dir out/esp32 build_esp32/macropad_esp32
       - name: Compile the stick (ESP32-C6)
         run: arduino-cli compile --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc" --output-dir out/c6 joystick_c6
       - name: Compile the hiiiii test (ESP32-S3)
@@ -33,6 +40,8 @@ jobs:
           mkdir -p files
           cp out/s3/macropad_s3.ino.bin files/macropad_s3.ino.bin
           cp out/c6/joystick_c6.ino.bin files/joystick_c6.ino.bin
+          cp out/esp32/macropad_esp32.ino.bin files/macropad_esp32.ino.bin
+          cp out/esp32/macropad_esp32.ino.merged.bin files/macropad_esp32_flash_at_0x0.bin
           cp out/hi/hiiiii_s3.ino.bin files/hiiiii_s3.ino.bin
           cp out/hu/hiiiii_update.ino.bin files/hiiiii_update.ino.bin
           cp "$(find ~/.arduino15/packages/esp32/hardware/esp32 -name boot_app0.bin | head -1)" files/boot_app0.bin

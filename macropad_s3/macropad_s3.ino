@@ -334,6 +334,23 @@ struct TextLine;
 #endif
 
 // ============================ Fixed hardware pins ============================
+// PAD_CLASSIC = the original ESP32 (ESP32-S / ESP-WROOM-32 dev board, 30 pins) instead of the ESP32-S3.
+#if CONFIG_IDF_TARGET_ESP32
+  #define PAD_CLASSIC 1
+#else
+  #define PAD_CLASSIC 0
+#endif
+#if PAD_CLASSIC
+constexpr uint8_t  PIN_MODE_BTN  = 2;    // setup button: to GND, internal pull-up
+constexpr uint8_t  PIN_STRIP     = 18;   // WS2812B strip 1 data (the one facing up)
+constexpr uint8_t  PIN_MATRIX    = 23;   // WS2812B matrix data
+constexpr uint8_t  PIN_STRIP2    = 19;   // WS2812B strip 2 data (surface light / backlight); off when its LED count is 0
+constexpr int8_t   PIN_STRIP_PWR = -1;   // no LED power switches on this board
+constexpr int8_t   PIN_MAT_PWR   = -1;
+constexpr int      PIN_OLED_SDA  = 21;
+constexpr int      PIN_OLED_SCL  = 22;
+constexpr uint8_t  WAKE_MAXP     = 33;   // buttons on GPIO 0-33 can wake the board (34-39 have no pull-up)
+#else
 constexpr uint8_t  PIN_MODE_BTN  = 21;   // to GND, internal pull-up
 constexpr uint8_t  PIN_STRIP     = 38;   // WS2812B strip data
 constexpr uint8_t  PIN_MATRIX    = 47;   // WS2812B matrix data
@@ -343,6 +360,8 @@ constexpr int8_t   PIN_MAT_PWR   = 13;   // matrix power switch (MOSFET gate), H
                                          // these pins are blocked in the web UI
 constexpr int      PIN_OLED_SDA  = 41;
 constexpr int      PIN_OLED_SCL  = 42;
+constexpr uint8_t  WAKE_MAXP     = 21;   // buttons on RTC GPIO 0-21 can wake the S3 from deep sleep
+#endif
 constexpr uint16_t MAX_STRIP     = 256;
 constexpr uint8_t  MAX_W         = 16;
 constexpr uint8_t  MAX_H         = 16;
@@ -368,8 +387,36 @@ constexpr uint32_t WARN_MS        = 10000;                // OLED countdown befo
 // Pins the web UI may assign. Excluded: 0,3,45,46 (strapping), 19,20 (USB), 26-32 (flash/PSRAM),
 // 33-37 (octal PSRAM), 41,42 (OLED), 21 (mode btn), 38 (strip), 47 (matrix),
 // 43,44 (UART), 48 (RGB). PIN_STRIP_PWR / PIN_MAT_PWR are blocked too when they are set.
+#if PAD_CLASSIC
+// original ESP32: not 0,2 (strapping / setup button), 1,3 (serial), 6-11 (flash), 12 (strapping), 18,19 (strips), 21,22 (OLED), 23 (matrix), 24, 28-31 (do not exist), 37,38
+static const uint8_t ALLOWED_PINS[] = {4,5,13,14,15,16,17,25,26,27,32,33,34,35,36,39};   // 34-39 are input-only, without pull-up
+#else
 static const uint8_t ALLOWED_PINS[] = {1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,39,40};   // 39/40 were the built-in effect buttons: now normal pins (they cannot wake the board)
+#endif
 
+#if PAD_CLASSIC
+// wiring sheet for the original ESP32 (30-pin dev board): B1 LED key 32, B2 33, B3 25, B4 26, B5 27, B6 14, B7 timer 5, B8 Fn 17,
+// encoder A 16 / B 4 / click 15, pot 34 (brightness of the whole device), battery divider 35, strips 18 / 19, matrix 23, OLED 21 / 22, setup button 2
+static const char DEFAULT_JSON[] =
+  "{\"name\":\"MacroPad\",\"power\":500,\"pmode\":0,\"pswap\":1,\"batPin\":35,"
+  "\"led\":{\"count\":8,\"bright\":60,\"count2\":0,\"bright2\":60,\"status\":1,\"hue\":160,\"fx\":\"breathe\",\"speed\":128},"
+  "\"matrix\":{\"w\":0,\"h\":0,\"bright\":40,\"hue\":96,\"fx\":\"plasma\",\"speed\":128,\"serp\":1,\"vert\":0,\"flipX\":0,\"flipY\":0},"
+  "\"oled\":{\"on\":1,\"bright\":128,\"rot\":0,\"sleep\":0,\"page\":0,\"home\":\"clock\",\"text\":\"MacroPad\"},"
+  "\"clock\":{\"on\":1,\"h24\":1,\"ssid\":\"\",\"pass\":\"\",\"tz\":\"EET-2EEST,M3.5.0/0,M10.5.0/0\"},"
+  "\"components\":["
+  "{\"type\":\"button\",\"pin\":32,\"action\":\"led:next\",\"dbl\":\"led:prev\",\"long\":\"led:toggle\","
+    "\"fnAction\":\"mat:next\",\"fnDbl\":\"mat:prev\",\"fnLong\":\"mat:toggle\"},"
+  "{\"type\":\"button\",\"pin\":33,\"action\":\"key:ctrl+c\"},"
+  "{\"type\":\"button\",\"pin\":25,\"action\":\"key:ctrl+v\"},"
+  "{\"type\":\"button\",\"pin\":26,\"action\":\"media:playpause\"},"
+  "{\"type\":\"button\",\"pin\":27,\"action\":\"media:mute\"},"
+  "{\"type\":\"button\",\"pin\":14,\"action\":\"oled:main\"},"
+  "{\"type\":\"timer\",\"pin\":5},"
+  "{\"type\":\"fn\",\"pin\":17},"
+  "{\"type\":\"encoder\",\"a\":16,\"b\":4,\"div\":4,\"cw\":\"media:volup\",\"ccw\":\"media:voldown\","
+  "\"sw\":15,\"swAction\":\"media:mute\"},"
+  "{\"type\":\"pot\",\"pin\":34,\"bt\":\"all\",\"inv\":0}]}";
+#else
 static const char DEFAULT_JSON[] =
   "{\"name\":\"MacroPad\",\"power\":500,\"pmode\":0,\"pswap\":1,"
   "\"led\":{\"count\":8,\"bright\":60,\"count2\":0,\"bright2\":60,\"status\":1,\"hue\":160,\"fx\":\"breathe\",\"speed\":128},"
@@ -383,6 +430,7 @@ static const char DEFAULT_JSON[] =
   "{\"type\":\"button\",\"pin\":7,\"action\":\"media:mute\"},"
   "{\"type\":\"encoder\",\"a\":8,\"b\":9,\"div\":4,\"cw\":\"media:volup\",\"ccw\":\"media:voldown\","
   "\"sw\":10,\"swAction\":\"media:mute\"}]}";
+#endif
 
 // ============================ Effect names ============================
 static const char* const STRIP_FX[] = {"breathe","static","rainbow","colorloop","scanner","meteor","twinkle",
@@ -569,10 +617,19 @@ struct ClockCfg { bool on = true, h24 = true; bool night = false; uint8_t nfrom 
 // sleep
 static volatile bool goSleep = false, sleepAck = false;   // loop() asks the LED task to black out, task confirms
 static uint64_t wakeMask = 0;                             // pins that can wake the board (RTC GPIO 0-21)
+#if PAD_CLASSIC
+// original ESP32: "sleep" is light sleep + a restart (see armAndSleep), and a restart wipes RTC_DATA_ATTR, so these live in RTC_NOINIT
+// and are reset in setup() unless they were left there by armAndSleep (rtcLwMagic)
+constexpr uint32_t LW_MAGIC = 0x5A1EE9C3;
+RTC_NOINIT_ATTR static uint32_t rtcLwMagic, rtcLwCause;
+RTC_NOINIT_ATTR static bool rtcValid, rtcStripOff, rtcMatOff, rtcRemote;
+RTC_NOINIT_ATTR static uint64_t rtcWakeMask;
+#else
 RTC_DATA_ATTR static bool rtcValid = false;               // kept across deep sleep, lost on power-off
 RTC_DATA_ATTR static bool rtcStripOff = false, rtcMatOff = false;
 RTC_DATA_ATTR static uint64_t rtcWakeMask = 0;            // wake pins, kept so a quick "listen" wake can sleep again
 RTC_DATA_ATTR static bool rtcRemote = false;              // a wireless joystick is configured
+#endif
 // clock sync state: RTC_NOINIT survives deep sleep AND restarts (mode button), unlike RTC_DATA_ATTR
 enum : uint8_t { CK_NEVER = 0, CK_OK, CK_NOWIFI, CK_NOSERVER };
 constexpr uint32_t CK_MAGIC = 0xC10C4B1D;
@@ -3643,7 +3700,11 @@ static bool pinAllowed(int p) {
 }
 static bool claimPin(uint64_t& used, int p, String& err, bool adc1Only = false) {
   if (!pinAllowed(p))             { err = "GPIO " + String(p) + " is not allowed"; return false; }
+#if PAD_CLASSIC
+  if (adc1Only && (p < 32 || p > 39)) { err = "Analog inputs need ADC1 pins (GPIO 32-39), got " + String(p); return false; }
+#else
   if (adc1Only && p > 10)         { err = "Analog inputs need ADC1 pins (GPIO 1-10), got " + String(p); return false; }
+#endif
   if (used & (1ULL << p))         { err = "GPIO " + String(p) + " is used twice"; return false; }
   used |= (1ULL << p);
   return true;
@@ -3704,7 +3765,7 @@ static uint8_t findFx(const char* (*nameOf)(uint8_t), uint8_t n, const String& s
 }
 
 // buttons on RTC GPIOs (0-21) can wake the S3 from deep sleep
-static void addWake(int p) { if (p >= 0 && p <= 21) wakeMask |= (1ULL << p); }
+static void addWake(int p) { if (p >= 0 && p <= WAKE_MAXP) wakeMask |= (1ULL << p); }
 
 static void applyConfig(JsonDocument& d) {
   deviceName = String(d["name"] | "MacroPad");
@@ -3747,7 +3808,7 @@ static void applyConfig(JsonDocument& d) {
   oledOn = oCfg.on; oledPage = oCfg.page;
   oHome = parseHome(String(o["home"] | "clock"));
 
-  batPin = (int8_t)constrain((int)(d["batPin"] | -1), -1, 10);
+  batPin = (int8_t)constrain((int)(d["batPin"] | -1), -1, PAD_CLASSIC ? 39 : 10);
   batSaver = (int)(d["batSave"] | 1) != 0;
   ctlListen = (int)(d["ctlon"] | 1) != 0;
   if (batPin >= 0) analogSetPinAttenuation(batPin, ADC_11db);
@@ -4058,7 +4119,7 @@ function render(){
   ${sel('Listen for wireless controllers (to update them by radio)','ctlon',cfg.ctlon,[[1,'On'],[0,'Off (saves a little battery if you have none)']],1)}
   ${sel('Device mode','pmode',cfg.pmode,[[0,'Automatic (iPad found = iPad mode, else PC mode)'],[1,'Always iPad'],[2,'Always PC']],1)}
   ${sel('In PC mode, turn gui (Cmd) into Ctrl','pswap',cfg.pswap,[[1,'Yes (gui+c becomes ctrl+c)'],[0,'No']],1)}
-  ${fld('Battery pin (ADC1: GPIO 1-10, -1 = no battery)','batPin',cfg.batPin,1)}
+  ${fld('Battery pin (ADC1: S3 GPIO 1-10, ESP32 GPIO 32-39, -1 = no battery)','batPin',cfg.batPin,1)}
   ${sel('Battery saver below 50 % (sleeps sooner, dimmer LEDs)','batSave',cfg.batSave,[[1,'On'],[0,'Off']],1)}
   <small>Battery wiring: battery + to 100k to the battery pin, and 100k from that pin to GND. At 10 % the LEDs flash red, at 5 % the pad shows BATTERY EMPTY and sleeps until you restart it.</small>
   <label><input type=checkbox id=addmode style="width:auto" ${ADD?'checked':''} onchange="ADD=this.checked"> Presets add to the field (to build a macro) instead of replacing it</label>
@@ -4106,12 +4167,12 @@ function render(){
       +fld('Push-switch pin (-1 = none)',P+'sw',c.sw,1)+act('Push action',P+'swAction',c.swAction)+act('Push: long press (optional)',P+'swLong',c.swLong)+act('Push: double tap (optional)',P+'swDbl',c.swDbl)+act('Push with Fn held',P+'swFnAction',c.swFnAction)+act('Push: long press with Fn held (optional)',P+'swFnLong',c.swFnLong)+act('Push: double tap with Fn held (optional)',P+'swFnDbl',c.swFnDbl);
     if(c.type=='timer') h+=fld('GPIO pin',P+'pin',c.pin,1)+'<small>Timer button: tap = +1 min, hold = +5 s every 50 ms, double tap = -1 min. It starts 3 s after the last press. Press while it runs = back to setting, press when it rings = stop. The matrix shows the timer by itself.<br>Triple click = stopwatch (triple click again = timer). Stopwatch: tap = start / pause / go on, double tap = back to 0:00.</small>';
     if(c.type=='fn') h+=fld('GPIO pin',P+'pin',c.pin,1)+'<small>Fn (control) button: hold it and press a button or turn an encoder to run its "with Fn held" action. If that action is empty, the normal action runs.</small>';
-    if(c.type=='pot') h+=fld('ADC1 pin (GPIO 1-10)',P+'pin',c.pin,1)
+    if(c.type=='pot') h+=fld('ADC1 pin (S3: GPIO 1-10, ESP32: GPIO 32-39)',P+'pin',c.pin,1)
       +sel('This pot controls',P+'bt',c.bt||'actions',[['actions','Actions (steps, e.g. volume)'],['all','Brightness: whole device (strip + matrix + OLED + stick)'],['strip','Brightness: LED strip'],['matrix','Brightness: LED matrix'],['oled','Brightness: OLED']])
       +sel('Reverse direction',P+'inv',c.inv||0,yn,1)
       +'<small>Brightness: the knob scales the brightness saved in the setup page (full turn = the saved value, down = dark). Wire the pot: one outer pin to GND, the other to 3.3 V, the middle pin to the GPIO.</small>'
       +((c.bt||'actions')=='actions'?fld('Steps over full travel',P+'steps',c.steps,1)+act('Moving up',P+'up',c.up)+act('Moving down',P+'down',c.down):'');
-    if(c.type=='joystick') h+=fld('X axis pin (ADC1: GPIO 1-10)',P+'x',c.x,1)+fld('Y axis pin (ADC1: GPIO 1-10)',P+'y',c.y,1)
+    if(c.type=='joystick') h+=fld('X axis pin (ADC1: S3 1-10, ESP32 32-39)',P+'x',c.x,1)+fld('Y axis pin (ADC1: S3 1-10, ESP32 32-39)',P+'y',c.y,1)
       +fld('Stick button pin (-1 = none)',P+'sw',c.sw,1)+sel('Stick button clicks',P+'btn',c.btn,['left','right','middle'])
       +sel('Mode',P+'mode',c.mode,[['mouse','Move mouse'],['scroll','Scroll (up/down/left/right)']])
       +fld('Speed (1-40)',P+'sens',c.sens,1)+fld('Deadzone % (0-60)',P+'dead',c.dead,1)
@@ -4149,7 +4210,7 @@ function render(){
   <small>Boards whose sketch includes <b>PadOTA.h</b> (from the GitHub repository) show up here once the pad has heard them (outside this setup mode, with "Listen for wireless controllers" on). Pick the controller's new <b>.ino.bin</b> and tap Send: it is kept on the pad and sent by radio the next time that controller is on (the OLED shows the progress). The first upload of a new controller is done once by USB.</small></div>
   <div class=card><h3>Backup / restore</h3><button onclick="backup()">Show backup</button><button onclick="restoreBox()">Restore a backup</button><div id=bk></div>
   <small>The backup has your whole setup except the Wi-Fi password. Restoring loads it into this page; press Save & Restart to keep it.</small></div>
-  <small>Allowed pins: 1,2,4-11,14-18. Pots and joystick axes: 1-10 only. Reserved: 21 (mode), 38 (strip), 39/40 (effect buttons), 47 (matrix), 41/42 (OLED), 12/13 (LED power switches).</small>`;
+  <small>${FX.hint||''}</small>`;
   app.innerHTML=h;
 }
 const D={button:{type:'button',pin:4,action:'copy',rep:0,long:'',dbl:'',fnAction:'',fnLong:'',fnDbl:''},
@@ -4160,7 +4221,7 @@ const D={button:{type:'button',pin:4,action:'copy',rep:0,long:'',dbl:'',fnAction
  joystick:{type:'joystick',x:1,y:2,sw:-1,btn:'left',mode:'mouse',sens:12,dead:12,invX:0,invY:0},
  remotejoy:{type:'remotejoy',btn:'left',mode:'mouse',sens:12,dead:12,invX:0,invY:0,dbl:'',long:'rightclick',sdbl:'',
   lfx:255,lbright:60,lcount:12,lma:250,lhue:160,lspeed:128,lsleep:5,boost:3}};
-function add(t){cfg.components.push({...D[t]});render()}
+function add(t){const c={...D[t]};if(t=='pot'&&FX.dpot)c.pin=FX.dpot;cfg.components.push(c);render()}
 function del(i){cfg.components.splice(i,1);render()}
 function norm(c){
   c.name=c.name||'MacroPad';c.power=c.power||500;c.pmode=c.pmode??0;c.pswap=c.pswap??1;c.batPin=c.batPin??-1;c.batSave=c.batSave??1;c.ctlon=c.ctlon??1;
@@ -4427,7 +4488,11 @@ static void startConfigPortal() {
     s += "],\"matrix\":[";
     for (uint8_t i = 0; i < N_MAT_FX; i++)   { if (i) s += ','; s += '"'; s += matFxName(i);   s += '"'; }
     s += "],\"oled\":[";
-    s += "],\"alias\":[";
+#if PAD_CLASSIC
+    s += "],\"dpot\":34,\"hint\":\"ESP32: allowed pins 4, 5, 13-17, 25-27, 32-36, 39 (34-39 are input-only and have no pull-up: a button there needs a 10k resistor to 3.3 V). Pots, battery and joystick axes: 32-39 only. Reserved: 2 (setup button), 18 and 19 (strips), 23 (matrix), 21 and 22 (OLED).\",\"alias\":[";
+#else
+    s += "],\"dpot\":10,\"hint\":\"S3: allowed pins 1, 2, 4-11, 14-18. Pots, battery and joystick axes: 1-10 only. Reserved: 21 (setup button), 38 (strip 1), 16 (strip 2 when used), 47 (matrix), 41 and 42 (OLED), 12 and 13 (LED power switches).\",\"alias\":[";
+#endif
     for (size_t i = 0; i < sizeof(ALIASES) / sizeof(ALIASES[0]); i++) { if (i) s += ','; s += '"'; s += ALIASES[i].name; s += '"'; }
     s += "]}";
     server.send(200, "application/json", s);
@@ -4647,13 +4712,30 @@ static void ledPowerOffForSleep() {
 
 // ============================ Deep sleep ============================
 static bool anyWakePinDown() {
-  for (uint8_t p = 0; p <= 21; p++) if ((wakeMask & (1ULL << p)) && digitalRead(p) == LOW) return true;
+  for (uint8_t p = 0; p <= WAKE_MAXP; p++) if ((wakeMask & (1ULL << p)) && digitalRead(p) == LOW) return true;
   return false;
 }
 
 // Wake sources: the buttons (ext1). With a wireless joystick also a timer: every PEEK_EVERY_MS the board
 // wakes for ~0.4 s, listens for the stick and goes straight back to sleep if the stick is not being used.
 static void armAndSleep() {
+#if PAD_CLASSIC
+  // The original ESP32 cannot wake from deep sleep on "any button low" (ext1 only knows "all low" / "any high").
+  // So: light sleep with GPIO wake-up on the button pins (and the timer for the stick), then restart, which looks like a wake from deep sleep.
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  for (uint8_t p = 0; p <= WAKE_MAXP; p++) {
+    if (!(rtcWakeMask & (1ULL << p))) continue;
+    pinMode(p, INPUT_PULLUP);
+    gpio_wakeup_enable((gpio_num_t)p, GPIO_INTR_LOW_LEVEL);
+  }
+  esp_sleep_enable_gpio_wakeup();
+  if (rtcRemote) esp_sleep_enable_timer_wakeup((uint64_t)PEEK_EVERY_MS * 1000ULL);
+  Serial.flush();
+  const esp_err_t lsr = esp_light_sleep_start();
+  rtcLwCause = lsr == ESP_OK ? (uint32_t)esp_sleep_get_wakeup_cause() : (uint32_t)ESP_SLEEP_WAKEUP_GPIO;
+  rtcLwMagic = LW_MAGIC;
+  ESP.restart();
+#else
   esp_sleep_enable_ext1_wakeup(rtcWakeMask, ESP_EXT1_WAKEUP_ANY_LOW);
   for (uint8_t p = 0; p <= 21; p++) {
     if (!(rtcWakeMask & (1ULL << p))) continue;
@@ -4666,6 +4748,7 @@ static void armAndSleep() {
 #endif
   Serial.flush();
   esp_deep_sleep_start();
+#endif
 }
 
 // Quick listen for the wireless stick. Wakes the pad when the stick was just woken up (bit2),
@@ -4715,6 +4798,9 @@ static void sleepNow(bool forever) {
 
   if (radioOn) esp_now_deinit();
   WiFi.mode(WIFI_OFF);
+#if PAD_CLASSIC
+  if (NimBLEDevice::isInitialized()) NimBLEDevice::deinit(true);   // the Bluetooth controller must be off for light sleep
+#endif
 
   ledPowerOffForSleep();                         // data lines low, then strip + matrix power off
 
@@ -4765,7 +4851,15 @@ static void batteryTick() {                        // once a second, from loop()
 // ============================ setup / loop ============================
 void setup() {
   Serial.begin(115200);
+#if PAD_CLASSIC
+  const bool lightWake = rtcLwMagic == LW_MAGIC;            // we got here by restarting after a light sleep
+  if (!lightWake) { rtcValid = false; rtcStripOff = false; rtcMatOff = false; rtcRemote = false; rtcWakeMask = 0; }
+  const esp_sleep_wakeup_cause_t cause = !lightWake ? ESP_SLEEP_WAKEUP_UNDEFINED
+      : (rtcLwCause == (uint32_t)ESP_SLEEP_WAKEUP_TIMER ? ESP_SLEEP_WAKEUP_TIMER : ESP_SLEEP_WAKEUP_EXT1);
+  rtcLwMagic = 0;
+#else
   const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+#endif
   // quick listen wake: if the wireless stick is not being used, go straight back to sleep
   loadStickMac();                                       // paired stick (also needed for the quick listen)
   if (cause == ESP_SLEEP_WAKEUP_TIMER && rtcRemote && !peekRemote()) armAndSleep();
@@ -4792,9 +4886,11 @@ void setup() {
 
   if (fromSleep) {
     // wake pins were RTC IO during sleep -> back to normal GPIO, then ignore the press that woke us
-    for (uint8_t p = 0; p <= 21; p++) {
+    for (uint8_t p = 0; p <= WAKE_MAXP; p++) {
       if (!(wakeMask & (1ULL << p))) continue;
+#if !PAD_CLASSIC
       rtc_gpio_deinit((gpio_num_t)p);
+#endif
       pinMode(p, INPUT_PULLUP);
     }
     uint32_t t0 = millis();
