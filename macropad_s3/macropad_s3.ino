@@ -3023,7 +3023,7 @@ document.addEventListener('input',e=>{
     setp(pk,v);if(f)f.value=v;t.selectedIndex=0;upErr(pk,v);return;}
   const p=t.dataset.p;if(!p)return;
   setp(p,t.dataset.n?Number(t.value):t.value);
-  if(p=='led.fx')favPv('s',FX.strip.indexOf(t.value));;else if(/lfx$/.test(p)&&Number(t.value)<255)favPv('k',Number(t.value));
+  if(p=='led.fx')favPv('s',FX.strip.indexOf(t.value));else if(/lfx$/.test(p)&&Number(t.value)<255)favPv('k',Number(t.value));
   if(t.dataset.act)upErr(p,t.value);
 });
 const yn=[[0,'No'],[1,'Yes']];
