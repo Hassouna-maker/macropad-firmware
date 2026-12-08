@@ -45,9 +45,11 @@ jobs:
                   if mm: tot[mm.group(3).split('/')[-1]+' '+mm.group(1)[:40]]+=int(mm.group(2),16)
               i+=1
           agg=collections.Counter()
-          for k,v in tot.items(): agg[k.split(' ')[0]]+=v
-          for k,v in agg.most_common(400):
-              if not re.search(r'btdm|libphy|libcoexist|libpp|libnet80211|libwpa|libbootloader', k): print(v,k)
+          for k,v in tot.items(): agg[re.sub(r'\(.*','',k.split(' ')[0])]+=v
+          for k,v in agg.most_common(40): print('LIB',v,k)
+          import itertools
+          for k,v in sorted(tot.items(), key=lambda x:-x[1]):
+              if re.search(r'espnow|mesh|wpa|net80211|libpp|libwifi|esp_wifi|lwip|mbedtls|nimble|bt\.a|libc\.a|libm\.a|libgcc', k.split(' ')[0]) and v>150: print('OBJ',v,k.split(' ')[0])
           PY
       - name: Compile the stick (ESP32-C6)
         run: arduino-cli compile --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc" --output-dir out/c6 joystick_c6
