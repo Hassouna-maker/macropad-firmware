@@ -1,5 +1,7 @@
 name: IRAM experiments
-on: workflow_dispatch
+on:
+  push:
+    branches: [esp32-port]
 jobs:
   exp:
     runs-on: ubuntu-latest
