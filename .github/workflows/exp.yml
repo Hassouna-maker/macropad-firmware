@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flags: ["-DEXP_NOPCNT", "-DEXP_NOSLEEP", "-DFASTLED_RMT5=0", "-DEXP_NOPCNT -DEXP_NOSLEEP"]
+        flags: ["-DEXP_NOPCNT", "-DEXP_NOSLEEP", "-DEXP_NOPCNT -DEXP_NOSLEEP"]
     steps:
       - uses: actions/checkout@v4
       - uses: arduino/setup-arduino-cli@v2
@@ -23,4 +23,4 @@ jobs:
           cp macropad_s3/*.h macropad_s3/*.ino b/macropad_esp32/
           mv b/macropad_esp32/macropad_s3.ino b/macropad_esp32/macropad_esp32.ino
           cp esp32_partitions/partitions.csv b/macropad_esp32/
-          arduino-cli compile --fqbn "esp32:esp32:esp32:FlashSize=4M,PartitionScheme=default" --build-property "build.partitions=partitions" --build-property "build.extra_flags=${{ matrix.flags }}" --output-dir out b/macropad_esp32 2>&1 | grep -E "overflowed|Sketch uses|error" || true
+          arduino-cli compile --fqbn "esp32:esp32:esp32:FlashSize=4M,PartitionScheme=default" --build-property "build.partitions=partitions" --build-property "compiler.cpp.extra_flags=${{ matrix.flags }}" --output-dir out b/macropad_esp32 2>&1 | grep -E "overflowed|Sketch uses|error" || true
