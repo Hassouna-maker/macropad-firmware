@@ -35,7 +35,7 @@ struct TextLine;
  *
  * v6.3: fix: the setup page stayed on "Loading..." in v6.2.
  *
- * NEW in v6.2: wireless updates for your other controllers; the wired flasher (v5.5-6.1) is gone.
+ * v6.2 had wireless updates for other controllers (PadOTA.h); that part was removed again in v7.3. The stick update stays.
  *  - Any ESP32 board whose sketch includes PadOTA.h (in the GitHub repository) says hello to the pad by radio.
  *    The setup page lists those controllers ("Wireless controllers" card); pick a file for one and it is sent by
  *    radio (ESP-NOW) the next time that controller is on, like the stick update. The OLED shows the progress.
@@ -548,7 +548,7 @@ static volatile bool     swMode = false;                  // the timer button wo
 static volatile uint8_t  swState = SW_IDLE;
 static volatile uint32_t swStartAt = 0, swAccum = 0;      // elapsed = swAccum (+ time since swStartAt while running)
 static uint32_t swElapsed() { return swState == SW_RUN ? swAccum + (millis() - swStartAt) : swAccum; }
-constexpr const char* FW_VERSION = "7.2";
+constexpr const char* FW_VERSION = "7.3";
 static volatile bool sotaBusy = false;                    // sending a firmware file to the stick right now
 static bool sleepAllowed() { return timerState == T_IDLE && swState == SW_IDLE && !sotaBusy; }   // never sleep with a timer / stopwatch / stick update going
 
@@ -1492,25 +1492,9 @@ static bool stickAllowed(const esp_now_recv_info_t* info) {
 }
 
 static void sotaRx(const esp_now_recv_info_t* info, const uint8_t* d, int len);
-// ---- other controllers (sketches with PadOTA.h): hello = magic 0xD1, update answers = 0xD2, pad -> controller = 0xD0
-struct __attribute__((packed)) CtlHello { uint8_t magic; uint16_t chip; char name[16]; char ver[12]; };
-struct CtlInfo { uint8_t mac[6]; uint16_t chip; char name[16]; char ver[12]; };
-constexpr uint8_t MAX_CTL = 8;
-static CtlInfo  ctls[MAX_CTL];                            // kept in flash ("ctls"), so the setup page lists them too
-static uint32_t ctlSeen[MAX_CTL], ctlRetryAt[MAX_CTL];
-static bool     ctlPend[MAX_CTL];
-static bool     ctlListen = true, radioOn = false, ctlDirty = false;
-static volatile bool ctlHelloNew = false;
-static CtlHello ctlHelloIn;
-static uint8_t  ctlHelloMac[6];
-static void cotaRx(const esp_now_recv_info_t* info, const uint8_t* d, int len);
+static bool     radioOn = false;
 static void onJoyRecv(const esp_now_recv_info_t* info, const uint8_t* d, int len) {
   if (len >= 2 && d[0] == 0xC1) { sotaRx(info, d, len); return; }   // stick firmware update answer
-  if (len == (int)sizeof(CtlHello) && d[0] == 0xD1) {               // a controller says hello (handled in loop)
-    if (!ctlHelloNew && info && info->src_addr) { memcpy(&ctlHelloIn, d, sizeof ctlHelloIn); memcpy(ctlHelloMac, info->src_addr, 6); ctlHelloNew = true; }
-    return;
-  }
-  if (len >= 2 && d[0] == 0xD2) { cotaRx(info, d, len); return; }  // a controller's update answer
   if (len == (int)sizeof(JoyPkt2) || len == (int)sizeof(JoyPkt2) - 1) {   // stick v2.5+ (v2.4 has no fx byte)
     JoyPkt2 p; p.fx = 254; memcpy(&p, d, len);
     if (p.magic != 0xA6 || !stickAllowed(info)) return;     // not our stick
@@ -1738,144 +1722,6 @@ static void stickOtaResult() {
   }
   prefs.putString("sbmsg", msg);
   Serial.printf("Stick update: %s\n", msg);
-}
-
-// ---- Wireless updates for other controllers (their sketch includes PadOTA.h)
-// A controller says hello every 2 s (chip, name, version). A file uploaded for it in the setup page is kept as
-// /ctlN.bin and sent the next time it is heard, with the same steps as the stick update (magic 0xD0 / 0xD2).
-static int8_t   cotaIdx = -1;
-static uint8_t  cotaMac[6];
-static uint32_t cotaSize = 0, cotaCrc = 0;
-static volatile uint8_t cotaResult = 0;                  // 1 done, 3 failed
-static String ctlKey(const char* p, int i) { return String(p) + i; }
-static bool ctlUsed(int i) { const uint8_t* m = ctls[i].mac; return (m[0] | m[1] | m[2] | m[3] | m[4] | m[5]) != 0; }
-static const char* ctlChipName(uint16_t c) {
-  return c == 0 ? "ESP32" : c == 2 ? "ESP32-S2" : c == 5 ? "ESP32-C3" : c == 9 ? "ESP32-S3" : c == 13 ? "ESP32-C6" : "ESP32 (other)";
-}
-static void ctlLoad() {
-  memset(ctls, 0, sizeof ctls);
-  if (prefs.getBytesLength("ctls") == sizeof ctls) prefs.getBytes("ctls", ctls, sizeof ctls);
-  for (int i = 0; i < MAX_CTL; i++) { ctls[i].name[15] = 0; ctls[i].ver[11] = 0; }
-}
-static void addPeerMac(const uint8_t* mac) {
-  if (esp_now_is_peer_exist(mac)) return;
-  esp_now_peer_info_t p = {};
-  memcpy(p.peer_addr, mac, 6); p.channel = 0; p.ifidx = WIFI_IF_STA; p.encrypt = false;
-  esp_now_add_peer(&p);
-}
-static void cotaRx(const esp_now_recv_info_t* info, const uint8_t* d, int len) {
-  if (!info || !info->src_addr || cotaIdx < 0 || memcmp(info->src_addr, cotaMac, 6) != 0 || len < (int)sizeof(OtaAck)) return;
-  OtaAck a; memcpy(&a, d, sizeof a);
-  sotaAckOp = a.op; sotaAckSt = a.status; sotaAckNext = a.next; sotaGotAck = true;
-}
-static void cotaFail(const char* l2) {
-  OtaHdr c = {0xD0, 5, 0, 0};
-  esp_now_send(cotaMac, (const uint8_t*)&c, sizeof c);     // tell it to drop what it got (its old code keeps running)
-  strlcpy(sotaL1, "FAILED", sizeof sotaL1); strlcpy(sotaL2, l2, sizeof sotaL2);
-  cotaResult = 3;
-}
-static void ctlOtaTask(void*) {
-  const int idx = cotaIdx;
-  sotaDest = cotaMac;
-  addPeerMac(cotaMac);
-  char path[16]; snprintf(path, sizeof path, "/ctl%d.bin", idx);
-  OtaHdr h = {0xD0, 1, 0, 0};
-  File f;
-  if (!sotaCall((const uint8_t*)&h, sizeof h, 1, 200, 10)) { cotaFail("NOT ANSWERING"); goto done; }
-  f = FFat.open(path, FILE_READ);
-  if (!f || f.size() != cotaSize) { cotaFail("FILE MISSING"); goto done; }
-  h = {0xD0, 2, cotaSize, cotaCrc};
-  if (!sotaCall((const uint8_t*)&h, sizeof h, 2, 3000, 3)) { cotaFail("NO ANSWER"); goto done; }
-  if (sotaAckSt) { cotaFail("FILE TOO BIG"); goto done; }
-  {
-    uint8_t pkt[6 + OTA_CHUNK];
-    pkt[0] = 0xD0; pkt[1] = 3;
-    uint32_t off = 0; uint8_t fails = 0;
-    while (off < cotaSize) {
-      const uint32_t n = min<uint32_t>(OTA_CHUNK, cotaSize - off);
-      memcpy(pkt + 2, &off, 4);
-      if (!f.seek(off) || f.read(pkt + 6, n) != n) { cotaFail("READ ERROR"); goto done; }
-      if (!sotaCall(pkt, 6 + n, 3, 400, 1)) { if (++fails > 25) { cotaFail("GONE AWAY"); goto done; } continue; }
-      if (sotaAckSt) { cotaFail("WRITE ERROR"); goto done; }
-      const uint32_t nx = sotaAckNext;
-      if (nx == off + n) { off = nx; fails = 0; }
-      else if (nx <= cotaSize && nx % OTA_CHUNK == 0) { off = nx; if (++fails > 25) { cotaFail("OUT OF STEP"); goto done; } }
-      else if (++fails > 25) { cotaFail("OUT OF STEP"); goto done; }
-      sotaPct = (int8_t)((uint64_t)off * 100 / cotaSize);
-      markUsed();
-    }
-  }
-  h = {0xD0, 4, 0, 0};
-  if (!sotaCall((const uint8_t*)&h, sizeof h, 4, 8000, 2)) { cotaFail("NO ANSWER"); goto done; }
-  if (sotaAckSt) { cotaFail(sotaAckSt == 3 ? "DATA CHANGED" : "CHECK FAILED"); goto done; }
-  sotaPct = 100;
-  strlcpy(sotaL1, "DONE", sizeof sotaL1); strlcpy(sotaL2, "restarting it", sizeof sotaL2);
-  cotaResult = 1;
-done:
-  if (f) f.close();
-  sotaMsgUntil = millis() + 6000;
-  sotaPct = -1; markUsed();
-  sotaDest = nullptr;
-  sotaBusy = false;
-  vTaskDelete(nullptr);
-}
-// from loop(): learn controllers from their hellos, keep the list, start a waiting update when one is heard
-static void ctlTick() {
-  const uint32_t now = millis();
-  if (ctlHelloNew) {
-    CtlHello h = ctlHelloIn; uint8_t mac[6]; memcpy(mac, ctlHelloMac, 6);
-    ctlHelloNew = false;
-    h.name[15] = 0; h.ver[11] = 0;
-    int idx = -1, freeI = -1;
-    for (int i = 0; i < MAX_CTL; i++) {
-      if (ctlUsed(i)) { if (memcmp(ctls[i].mac, mac, 6) == 0) idx = i; }
-      else if (freeI < 0) freeI = i;
-    }
-    if (idx < 0 && freeI >= 0) {
-      idx = freeI; memset(&ctls[idx], 0, sizeof ctls[idx]); memcpy(ctls[idx].mac, mac, 6); ctlDirty = true;
-      Serial.printf("New controller: %s (%s)\n", h.name, ctlChipName(h.chip));
-    }
-    if (idx >= 0) {
-      if (strcmp(ctls[idx].name, h.name) || strcmp(ctls[idx].ver, h.ver) || ctls[idx].chip != h.chip) {
-        strlcpy(ctls[idx].name, h.name, sizeof ctls[idx].name); strlcpy(ctls[idx].ver, h.ver, sizeof ctls[idx].ver);
-        ctls[idx].chip = h.chip; ctlDirty = true;
-      }
-      ctlSeen[idx] = now ? now : 1;
-    }
-  }
-  static uint32_t lastSave = 0;
-  if (ctlDirty && now - lastSave > 5000) { lastSave = now; ctlDirty = false; prefs.putBytes("ctls", ctls, sizeof ctls); }
-  if (sotaBusy || !ffatOk) return;
-  for (int i = 0; i < MAX_CTL; i++) {
-    if (!ctlUsed(i) || !ctlPend[i] || !ctlSeen[i] || now - ctlSeen[i] > 3000 || (int32_t)(now - ctlRetryAt[i]) < 0) continue;
-    cotaIdx = i; memcpy(cotaMac, ctls[i].mac, 6);
-    cotaSize = prefs.getUInt(ctlKey("cs", i).c_str(), 0); cotaCrc = prefs.getUInt(ctlKey("cc", i).c_str(), 0);
-    if (!cotaSize) { ctlPend[i] = false; continue; }
-    strlcpy(sotaTitle, ctls[i].name[0] ? ctls[i].name : "CONTROLLER", sizeof sotaTitle);
-    for (char* c = sotaTitle; *c; c++) *c = toupper((unsigned char)*c);
-    sotaBusy = true; sotaPct = 0; cotaResult = 0; markUsed();
-    Serial.printf("Controller update: sending to %s...\n", ctls[i].name);
-    if (xTaskCreatePinnedToCore(ctlOtaTask, "cota", 6144, nullptr, 1, nullptr, 1) != pdPASS) sotaBusy = false;
-    break;
-  }
-}
-// from loop(): keep the result of a controller update
-static void ctlResult() {
-  const uint8_t r = cotaResult;
-  if (!r || cotaIdx < 0) return;
-  cotaResult = 0;
-  const int i = cotaIdx;
-  char msg[48];
-  if (r == 1) {
-    char path[16]; snprintf(path, sizeof path, "/ctl%d.bin", i);
-    FFat.remove(path); prefs.putUChar(ctlKey("cp", i).c_str(), 0); ctlPend[i] = false;
-    snprintf(msg, sizeof msg, "done");
-  } else {
-    ctlRetryAt[i] = millis() + 60000;
-    snprintf(msg, sizeof msg, "failed (%s), tries again", sotaL2);
-  }
-  prefs.putString(ctlKey("cm", i).c_str(), msg);
-  Serial.printf("Controller update (%s): %s\n", ctls[i].name, msg);
 }
 
 // Analog joystick -> mouse movement (or scroll). Wired (ADC1 pins 1-10) or wireless (ESP-NOW).
@@ -3813,7 +3659,6 @@ static void applyConfig(JsonDocument& d) {
 
   batPin = (int8_t)constrain((int)(d["batPin"] | -1), -1, PAD_CLASSIC ? 39 : 10);
   batSaver = (int)(d["batSave"] | 1) != 0;
-  ctlListen = (int)(d["ctlon"] | 1) != 0;
   if (batPin >= 0) analogSetPinAttenuation(batPin, ADC_11db);
   profileMode = constrain((int)(d["pmode"] | 0), 0, 2);   // before the actions: PC actions depend on pswap
   pcSwapCmd = (int)(d["pswap"] | 1) != 0;
@@ -4119,7 +3964,6 @@ const TZ=[['Beirut','EET-2EEST,M3.5.0/0,M10.5.0/0'],['UTC','UTC0'],['London','GM
 function render(){
   const L=cfg.led,M=cfg.matrix,O=cfg.oled,K=cfg.clock;
   let h=`<div class=card><h3>General</h3>${fld('Device name (Bluetooth)','name',cfg.name)}${fld('LED power limit in mA (USB is about 500)','power',cfg.power,1)}
-  ${sel('Listen for wireless controllers (to update them by radio)','ctlon',cfg.ctlon,[[1,'On'],[0,'Off (saves a little battery if you have none)']],1)}
   ${sel('Device mode','pmode',cfg.pmode,[[0,'Automatic (iPad found = iPad mode, else PC mode)'],[1,'Always iPad'],[2,'Always PC']],1)}
   ${sel('In PC mode, turn gui (Cmd) into Ctrl','pswap',cfg.pswap,[[1,'Yes (gui+c becomes ctrl+c)'],[0,'No']],1)}
   ${fld('Battery pin (ADC1: S3 GPIO 1-10, ESP32 GPIO 32-39, -1 = no battery)','batPin',cfg.batPin,1)}
@@ -4209,8 +4053,6 @@ function render(){
   <small>In the Arduino IDE pick the right board in Tools, then Sketch &gt; Export Compiled Binary. Use the file that ends in <b>.ino.bin</b> in the sketch's build folder (not .merged.bin, .bootloader.bin or .partitions.bin). Each area only takes the file for its own board.<br>
   Main board: installed at once, then the pad restarts in Bluetooth mode (your settings stay).<br>
   Stick: kept on the pad and sent over the wireless link the next time the stick is on and left still for 2 s (about a minute; its strip fills up purple, the OLED shows the progress). The stick needs code v3.0 or newer, uploaded by USB once. The stick's own Partition Scheme must have room for updates (the default one does).</small></div>
-  <div class=card><h3>Wireless controllers</h3>${ctlList()}<div id=ctst class=err></div>
-  <small>Boards whose sketch includes <b>PadOTA.h</b> (from the GitHub repository) show up here once the pad has heard them (outside this setup mode, with "Listen for wireless controllers" on). Pick the controller's new <b>.ino.bin</b> and tap Send: it is kept on the pad and sent by radio the next time that controller is on (the OLED shows the progress). The first upload of a new controller is done once by USB.</small></div>
   <div class=card><h3>Backup / restore</h3><button onclick="backup()">Show backup</button><button onclick="restoreBox()">Restore a backup</button><div id=bk></div>
   <small>The backup has your whole setup except the Wi-Fi password. Restoring loads it into this page; press Save & Restart to keep it.</small></div>
   <small>${FX.hint||''}</small>`;
@@ -4227,7 +4069,7 @@ const D={button:{type:'button',pin:4,action:'copy',rep:0,long:'',dbl:'',fnAction
 function add(t){const c={...D[t]};if(t=='pot'&&FX.dpot)c.pin=FX.dpot;cfg.components.push(c);render()}
 function del(i){cfg.components.splice(i,1);render()}
 function norm(c){
-  c.name=c.name||'MacroPad';c.power=c.power||500;c.pmode=c.pmode??0;c.pswap=c.pswap??1;c.batPin=c.batPin??-1;c.batSave=c.batSave??1;c.ctlon=c.ctlon??1;
+  c.name=c.name||'MacroPad';c.power=c.power||500;c.pmode=c.pmode??0;c.pswap=c.pswap??1;c.batPin=c.batPin??-1;c.batSave=c.batSave??1;
   c.led=Object.assign({count:8,bright:60,count2:0,bright2:60,status:1,hue:160,fx:'breathe',speed:128},c.led);
   c.matrix=Object.assign({w:0,h:0,bright:40,hue:96,fx:'plasma',speed:128,serp:1,vert:0,flipX:0,flipY:0,text:'MacroPad',tspeed:3},c.matrix);
   c.oled=Object.assign({on:1,bright:128,rot:0,sleep:0,page:0,home:'clock',text:'MacroPad'},c.oled);
@@ -4259,25 +4101,7 @@ function loadBk(){let c;try{c=JSON.parse(bkt.value);}catch(e){alert('That is not
   if(!c||!Array.isArray(c.components)){alert('That is not a MacroPad backup.');return;}
   c.clock=Object.assign({},c.clock,{pass:'',passSet:cfg.clock.passSet});cfg=norm(c);render();
   alert('Backup loaded. Check it, then press Save & Restart.');}
-let STICK={mac:''},OTA={},CT=[];
-function ctlList(){if(!CT.length)return '<small>No controllers heard yet.</small>';
-  return CT.map(c=>`<div style="border-top:1px solid #333;padding-top:8px;margin-top:8px"><b>${esc(c.name)||'controller'}</b> <small style="display:inline">${c.chip} &middot; v${esc(c.ver)} &middot; ${c.mac}</small>`
-   +(c.pend?`<br><small style="display:inline"><b>Update waiting</b> (${Math.round(c.size/1024)} KB): sent when it is on.</small>`:'')
-   +(c.msg?`<br><small style="display:inline">Last update: ${esc(c.msg)}</small>`:'')
-   +`<label>New file<input type=file id=cf${c.i} accept=".bin"></label><button class=p onclick="upCtl(${c.i})">Send</button>`
-   +(c.pend?`<button onclick="ctlPost('cancel',${c.i})">Cancel update</button>`:'')+`<button onclick="if(confirm('Forget this controller?'))ctlPost('forget',${c.i})">Forget</button></div>`).join('');}
-async function loadCt(){try{CT=await (await fetch('/api/ctls')).json();}catch(e){CT=[];}render();}
-async function ctlPost(a,i){await fetch('/api/ctl/'+a+'?i='+i,{method:'POST'});loadCt();}
-function upCtl(i){
-  const f=document.getElementById('cf'+i).files[0],st=document.getElementById('ctst');
-  if(!f){alert('Choose a .bin file first.');return;}
-  const fd=new FormData();fd.append('f',f,f.name);
-  const x=new XMLHttpRequest();x.open('POST','/api/ctl/file?i='+i);
-  x.upload.onprogress=e=>{if(e.lengthComputable)st.textContent='Uploading '+Math.round(e.loaded*100/e.total)+' % ...';};
-  x.onload=()=>{if(x.status==200){st.textContent='';alert('Saved on the pad. It is sent to the controller the next time both are on (outside this setup mode).');loadCt();}else st.textContent='Not saved: '+x.responseText;};
-  x.onerror=()=>{st.textContent='Upload failed (the connection was lost). Try again.';};
-  st.textContent='Uploading 0 % ...';x.send(fd);
-}
+let STICK={mac:''},OTA={};
 function fwInfo(){const o=OTA;if(!o.pad)return '';return 'Main board: v'+o.pad+' &middot; Stick: '+(o.stick?'v'+o.stick:'not heard yet')
   +(o.pend?'<br><b>Stick update waiting</b> ('+Math.round(o.size/1024)+' KB): it is sent when the stick is on.'+(o.remote?'':' Add the Wireless joystick card first.'):'')
   +(o.msg?'<br>Last stick update: '+o.msg:'')+(o.fs?'':'<br>Stick updates need the Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)".');}
@@ -4296,7 +4120,7 @@ function upFw(k){
   st.textContent='Uploading 0 % ...';x.send(fd);
 }
 async function forget(){await fetch('/api/forgetstick',{method:'POST'});STICK.mac='';render();}
-Promise.all([fetch('/api/config').then(r=>r.json()),fetch('/api/fx').then(r=>r.json()),fetch('/api/stick').then(r=>r.json()).catch(()=>({mac:''})),fetch('/api/ota').then(r=>r.json()).catch(()=>({})),fetch('/api/ctls').then(r=>r.json()).catch(()=>([])),fetch('/api/favs').then(r=>r.json()).catch(()=>({s:'',m:'',k:''})),fetch('/api/gifs').then(r=>r.json()).catch(()=>([]))]).then(([c,f,k,o,t,fv,gl])=>{FX=f;GIFS=gl;STICK=k;OTA=o;CT=t;FAVS=Object.assign({s:"",m:"",k:""},fv);cfg=norm(c);render()});
+Promise.all([fetch('/api/config').then(r=>r.json()),fetch('/api/fx').then(r=>r.json()),fetch('/api/stick').then(r=>r.json()).catch(()=>({mac:''})),fetch('/api/ota').then(r=>r.json()).catch(()=>({})),fetch('/api/favs').then(r=>r.json()).catch(()=>({s:'',m:'',k:''})),fetch('/api/gifs').then(r=>r.json()).catch(()=>([]))]).then(([c,f,k,o,fv,gl])=>{FX=f;GIFS=gl;STICK=k;OTA=o;FAVS=Object.assign({s:"",m:"",k:""},fv);cfg=norm(c);render()});
 </script></body></html>)HTML";
 
 static void restartInto(bool toConfig) {
@@ -4413,47 +4237,6 @@ static void gifUpload() {
     char k[5]; snprintf(k, sizeof k, "gn%d", gifUpIdx);
     prefs.putString(k, clean);
     gifNamesLoad(); gifGen++;
-  }
-}
-
-// a file for a controller: it must be an app file for that controller's chip
-static int ctlUpIdx = -1;
-static void ctlUpload() {
-  HTTPUpload& u = server.upload();
-  if (u.status == UPLOAD_FILE_START) {
-    otaErr = ""; otaFirst = true; otaBytes = 0; otaCrcAcc = 0;
-    ctlUpIdx = server.arg("i").toInt();
-    if (ctlUpIdx < 0 || ctlUpIdx >= MAX_CTL || !ctlUsed(ctlUpIdx)) { otaErr = "Unknown controller"; return; }
-    if (!ffatOk) { otaErr = "No room to keep the file: set Tools > Partition Scheme to \"16M Flash (3MB APP/9.9MB FATFS)\"."; return; }
-    FFat.remove("/ctl.tmp");
-    otaFile = FFat.open("/ctl.tmp", FILE_WRITE);
-    if (!otaFile) otaErr = "Can't save the file on the pad";
-  } else if (u.status == UPLOAD_FILE_WRITE) {
-    if (otaErr.length()) return;
-    if (otaFirst) {
-      otaFirst = false;
-      const uint8_t* d = u.buf; const size_t n = u.currentSize;
-      uint32_t mg = 0; if (n >= 36) memcpy(&mg, d + 32, 4);
-      const uint16_t id = n >= 14 ? (d[12] | (d[13] << 8)) : 0xFFFF, want = ctls[ctlUpIdx].chip;
-      if (n < 36 || d[0] != 0xE9) otaErr = "This is not a firmware file. Use the .ino.bin from Sketch > Export Compiled Binary.";
-      else if (id != want) otaErr = String("This file is for ") + ctlChipName(id) + ", but that controller is an " + ctlChipName(want) + ".";
-      else if (mg != 0xABCD5432u) otaErr = "This is not the app file. Use the one that ends in .ino.bin (not merged, bootloader or partitions).";
-      if (otaErr.length()) return;
-    }
-    if (otaBytes + u.currentSize > 4000000UL) { otaErr = "The file is too big"; return; }
-    if (otaFile.write(u.buf, u.currentSize) != u.currentSize) { otaErr = "Can't save the file on the pad (full?)"; return; }
-    otaCrcAcc = crc32Add(otaCrcAcc, u.buf, u.currentSize); otaBytes += u.currentSize;
-  } else if (u.status == UPLOAD_FILE_END || u.status == UPLOAD_FILE_ABORTED) {
-    if (otaFile) otaFile.close();
-    if (u.status == UPLOAD_FILE_ABORTED) otaErr = "Upload interrupted";
-    if (!otaErr.length() && otaBytes < 20000) otaErr = "The file is too small to be a sketch";
-    if (otaErr.length()) { FFat.remove("/ctl.tmp"); return; }
-    char path[16]; snprintf(path, sizeof path, "/ctl%d.bin", ctlUpIdx);
-    FFat.remove(path);
-    if (!FFat.rename("/ctl.tmp", path)) { otaErr = "Can't save the file on the pad"; return; }
-    prefs.putUInt(ctlKey("cs", ctlUpIdx).c_str(), otaBytes); prefs.putUInt(ctlKey("cc", ctlUpIdx).c_str(), otaCrcAcc);
-    prefs.putUChar(ctlKey("cp", ctlUpIdx).c_str(), 1); prefs.putString(ctlKey("cm", ctlUpIdx).c_str(), "");
-    Serial.printf("Controller %d update saved: %lu bytes\n", ctlUpIdx, (unsigned long)otaBytes);
   }
 }
 
@@ -4587,22 +4370,6 @@ static void startConfigPortal() {
     if (otaErr.length()) { server.send(400, "text/plain", otaErr); return; }
     server.send(200, "text/plain", "OK");
   }, otaStickUpload);
-  server.on("/api/ctls", HTTP_GET, []() {
-    JsonDocument d; JsonArray a = d.to<JsonArray>();
-    for (int i = 0; i < MAX_CTL; i++) {
-      if (!ctlUsed(i)) continue;
-      JsonObject o = a.add<JsonObject>();
-      char mac[18]; const uint8_t* m = ctls[i].mac;
-      snprintf(mac, sizeof mac, "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
-      char path[16]; snprintf(path, sizeof path, "/ctl%d.bin", i);
-      o["i"] = i; o["name"] = ctls[i].name; o["ver"] = ctls[i].ver; o["chip"] = ctlChipName(ctls[i].chip); o["mac"] = mac;
-      o["pend"] = (ffatOk && prefs.getUChar(ctlKey("cp", i).c_str(), 0) && FFat.exists(path)) ? 1 : 0;
-      o["size"] = prefs.getUInt(ctlKey("cs", i).c_str(), 0);
-      o["msg"] = prefs.getString(ctlKey("cm", i).c_str(), "");
-    }
-    String o; serializeJson(d, o);
-    server.send(200, "application/json", o);
-  });
   server.on("/api/gifs", HTTP_GET, []() {                  // the GIFs kept on the pad
     String s = "[";
     for (uint8_t i = 0; i < N_GIF; i++) {
@@ -4626,29 +4393,6 @@ static void startConfigPortal() {
     char k[5], path[16]; snprintf(k, sizeof k, "gn%d", i); snprintf(path, sizeof path, "/gif%d.bin", i);
     if (ffatOk) FFat.remove(path);
     prefs.remove(k); gifNamesLoad(); gifGen++;
-    server.send(200, "text/plain", "OK");
-  });
-  server.on("/api/ctl/file", HTTP_POST, []() {
-    if (otaErr.length()) { server.send(400, "text/plain", otaErr); return; }
-    server.send(200, "text/plain", "OK");
-  }, ctlUpload);
-  server.on("/api/ctl/cancel", HTTP_POST, []() {
-    const int i = server.arg("i").toInt();
-    if (i >= 0 && i < MAX_CTL) {
-      char path[16]; snprintf(path, sizeof path, "/ctl%d.bin", i);
-      if (ffatOk) FFat.remove(path);
-      prefs.putUChar(ctlKey("cp", i).c_str(), 0); prefs.putString(ctlKey("cm", i).c_str(), "cancelled");
-    }
-    server.send(200, "text/plain", "OK");
-  });
-  server.on("/api/ctl/forget", HTTP_POST, []() {
-    const int i = server.arg("i").toInt();
-    if (i >= 0 && i < MAX_CTL) {
-      char path[16]; snprintf(path, sizeof path, "/ctl%d.bin", i);
-      if (ffatOk) FFat.remove(path);
-      prefs.putUChar(ctlKey("cp", i).c_str(), 0); prefs.putString(ctlKey("cm", i).c_str(), "");
-      memset(&ctls[i], 0, sizeof ctls[i]); prefs.putBytes("ctls", ctls, sizeof ctls);
-    }
     server.send(200, "text/plain", "OK");
   });
   server.on("/api/ota/stickcancel", HTTP_POST, []() {
@@ -4887,8 +4631,7 @@ void setup() {
     doc.clear(); deserializeJson(doc, DEFAULT_JSON);
   }
   applyConfig(doc);
-  radioOn = needRemote || ctlListen;
-  ctlLoad();
+  radioOn = needRemote;
 
   if (fromSleep) {
     // wake pins were RTC IO during sleep -> back to normal GPIO, then ignore the press that woke us
@@ -4945,19 +4688,12 @@ void setup() {
     setenv("TZ", cCfg.tz, 1); tzset();            // show the clock in config mode too (if it was set before)
     startConfigPortal();
   } else {
-    if (radioOn) startRemoteJoy();                // Wi-Fi/ESP-NOW for the wireless stick and the other controllers
+    if (radioOn) startRemoteJoy();                // Wi-Fi/ESP-NOW for the wireless stick
     hid = new BleHid();
     hid->begin(deviceName.c_str());               // Bluetooth starts right away
     for (uint8_t i = 0; i < ncomps; i++) comps[i]->begin();
     syncClock();                                  // time from the home Wi-Fi, in the background (only if needed)
     strlcpy(stickVer, prefs.getString("sver", "").c_str(), sizeof stickVer);
-    if (radioOn) {                                // files waiting for controllers
-      ffatOk = FFat.begin(false);
-      for (int i = 0; i < MAX_CTL; i++) {
-        char path[16]; snprintf(path, sizeof path, "/ctl%d.bin", i);
-        ctlPend[i] = ffatOk && ctlUsed(i) && prefs.getUChar(ctlKey("cp", i).c_str(), 0) && FFat.exists(path);
-      }
-    }
     if (needRemote && prefs.getUChar("sbpend", 0)) {   // a stick update is waiting
       if (!ffatOk) ffatOk = FFat.begin(false);
       sotaSize = prefs.getUInt("sbsize", 0); sotaCrc = prefs.getUInt("sbcrc", 0);
@@ -4985,7 +4721,6 @@ void loop() {
     { static uint32_t lastClk = 0;                          // night mode needs the clock: try again every 10 min if it was not set at start-up
       if (cCfg.night && !ckBusy && !sotaBusy && !timeValid() && millis() - lastClk > 600000UL) { lastClk = millis(); syncClock(); } }
     if (profileDirty) { profileDirty = false; prefs.putUChar("prof", profile); }   // remember iPad / PC
-    if (radioOn) { ctlTick(); ctlResult(); }                 // other controllers: list + updates by radio
     if (needRemote) {
       stickLinkTick();                                        // send the stick its settings when it needs them
       stickOtaTick();                                         // stick firmware update (when one is waiting)
