@@ -1338,6 +1338,9 @@ class Encoder : public Component {
   int lastCount = 0, acc = 0;
   uint8_t state = 0;
   bool startCounter() {
+#ifdef EXP_NOPCNT
+    return false;
+#endif
     pcnt_unit_config_t uc = {};
     uc.low_limit = -30000; uc.high_limit = 30000;
     if (pcnt_new_unit(&uc, &unit) != ESP_OK) { unit = nullptr; return false; }
@@ -4722,6 +4725,9 @@ static void armAndSleep() {
 #if PAD_CLASSIC
   // The original ESP32 cannot wake from deep sleep on "any button low" (ext1 only knows "all low" / "any high").
   // So: light sleep with GPIO wake-up on the button pins (and the timer for the stick), then restart, which looks like a wake from deep sleep.
+#ifdef EXP_NOSLEEP
+  ESP.restart();
+#endif
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   for (uint8_t p = 0; p <= WAKE_MAXP; p++) {
     if (!(rtcWakeMask & (1ULL << p))) continue;
