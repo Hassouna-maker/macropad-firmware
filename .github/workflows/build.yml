@@ -19,14 +19,24 @@ jobs:
           arduino-cli lib install ArduinoJson@7.4.3 FastLED@3.10.9 NimBLE-Arduino@2.5.2 U8g2@2.36.19
       - name: Compile the main board (ESP32-S3)
         run: arduino-cli compile --fqbn "esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,CDCOnBoot=default" --output-dir out/s3 macropad_s3
-      - name: Compile the main board for the original ESP32 (30-pin dev board)
-        continue-on-error: true   # does not fit yet (IRAM), see esp32_partitions/README
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Compile the main board for the original ESP32 (30-pin dev board, BLE-only build with PlatformIO)
         run: |
-          mkdir -p build_esp32/macropad_esp32
-          cp macropad_s3/*.h macropad_s3/*.ino build_esp32/macropad_esp32/
-          mv build_esp32/macropad_esp32/macropad_s3.ino build_esp32/macropad_esp32/macropad_esp32.ino
-          cp esp32_partitions/partitions.csv build_esp32/macropad_esp32/partitions.csv
-          arduino-cli compile --fqbn "esp32:esp32:esp32:FlashSize=4M,PartitionScheme=default" --build-property "build.partitions=partitions" --build-property "upload.maximum_size=1703936" --output-dir out/esp32 build_esp32/macropad_esp32
+          set -o pipefail
+          pip install platformio esptool
+          TAG=$(git ls-remote --tags https://github.com/pioarduino/platform-espressif32.git | grep -oE '55\.03\.13[0-9]*$|55\.03\.313$' | sort -V | tail -1)
+          TAG=55.03.313
+          sed -i "s|^platform = .*|platform = https://github.com/pioarduino/platform-espressif32.git#$TAG|" esp32_pio/platformio.ini
+          mkdir -p esp32_pio/src
+          cp macropad_s3/*.h esp32_pio/src/
+          (echo "#include <Arduino.h>"; echo "bool _bleLibraryInUse = false;"; cat macropad_s3/macropad_s3.ino) > esp32_pio/src/main.cpp
+          cd esp32_pio && pio run > ../pio.log 2>&1 || (grep -n -m12 -B2 -A4 "error:" ../pio.log; exit 1)
+          grep -E "RAM:|Flash:|SUCCESS" ../pio.log
+          B=.pio/build/esp32
+          BOOT=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
+          python -m esptool --chip esp32 merge-bin -o $B/merged.bin --flash_mode dio --flash_freq 40m --flash_size 4MB 0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT" 0x10000 $B/firmware.bin
+          ls -la $B/*.bin
       - name: Compile the stick (ESP32-C6)
         run: arduino-cli compile --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc" --output-dir out/c6 joystick_c6
       - name: Compile the hiiiii test (ESP32-S3)
@@ -41,7 +51,8 @@ jobs:
           mkdir -p files
           cp out/s3/macropad_s3.ino.bin files/macropad_s3.ino.bin
           cp out/c6/joystick_c6.ino.bin files/joystick_c6.ino.bin
-          if [ -f out/esp32/macropad_esp32.ino.bin ]; then cp out/esp32/macropad_esp32.ino.bin files/macropad_esp32.ino.bin; cp out/esp32/macropad_esp32.ino.merged.bin files/macropad_esp32_flash_at_0x0.bin; fi
+          cp esp32_pio/.pio/build/esp32/firmware.bin files/macropad_esp32.ino.bin
+          cp esp32_pio/.pio/build/esp32/merged.bin files/macropad_esp32_flash_at_0x0.bin
           cp out/hi/hiiiii_s3.ino.bin files/hiiiii_s3.ino.bin
           cp out/hu/hiiiii_update.ino.bin files/hiiiii_update.ino.bin
           cp "$(find ~/.arduino15/packages/esp32/hardware/esp32 -name boot_app0.bin | head -1)" files/boot_app0.bin
