@@ -39,10 +39,6 @@ jobs:
           ls -la $B/*.bin
       - name: Compile the stick (ESP32-C6)
         run: arduino-cli compile --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc" --output-dir out/c6 joystick_c6
-      - name: Compile the hiiiii test (ESP32-S3)
-        run: arduino-cli compile --fqbn "esp32:esp32:esp32s3" --output-dir out/hi hiiiii_s3
-      - name: Compile the hiiiii test update v1.3 (ESP32-S3)
-        run: arduino-cli compile --fqbn "esp32:esp32:esp32s3" --output-dir out/hu hiiiii_update
       - name: Put the update files on the "latest" release
         if: github.ref == 'refs/heads/main'
         env:
@@ -54,10 +50,7 @@ jobs:
           cp out/s3/macropad_s3.ino.merged.bin files/macropad_s3_flash_at_0x0.bin
           cp esp32_pio/.pio/build/esp32/firmware.bin files/macropad_esp32.ino.bin
           cp esp32_pio/.pio/build/esp32/merged.bin files/macropad_esp32_flash_at_0x0.bin
-          cp out/hi/hiiiii_s3.ino.bin files/hiiiii_s3.ino.bin
-          cp out/hu/hiiiii_update.ino.bin files/hiiiii_update.ino.bin
-          cp "$(find ~/.arduino15/packages/esp32/hardware/esp32 -name boot_app0.bin | head -1)" files/boot_app0.bin
-          cat files/boot_app0.bin files/macropad_s3.ino.bin > files/macropad_s3_usb_at_0xE000.bin
-          if [ -f out/hi/hiiiii_s3.ino.merged.bin ]; then cp out/hi/hiiiii_s3.ino.merged.bin files/hiiiii_s3.ino.merged.bin; fi
+          cp "$(find ~/.arduino15/packages/esp32/hardware/esp32 -name boot_app0.bin | head -1)" /tmp/boot_app0.bin
+          cat /tmp/boot_app0.bin files/macropad_s3.ino.bin > files/macropad_s3_usb_at_0xE000.bin
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest files/*.bin --title "Latest firmware" --notes "Built from ${GITHUB_SHA::7}.\n\nESP32-S3 board (16 MB): flash macropad_s3_flash_at_0x0.bin at address 0x0 (full image, first install), or macropad_s3_usb_at_0xE000.bin at 0xE000 to keep your settings.\nOriginal ESP32 board (30-pin, 4 MB): flash macropad_esp32_flash_at_0x0.bin at address 0x0.\nUpdates later: open the pad setup page and upload macropad_s3.ino.bin (S3) or macropad_esp32.ino.bin (ESP32) in the main board area; joystick_c6.ino.bin goes in the stick area."
